@@ -21,11 +21,8 @@ final class NativeAutomationEngine: AutomationEngine {
     init(backend: BackendPaths) { self.backend = backend }
     func call(_ args: [String], cancellation: AutomationCancellation) throws -> String {
         try cancellation.check()
-        let task = Process(); task.executableURL = backend.python
-        task.arguments = backend.bundled ? ["-I", "-S", "-B", backend.source.appendingPathComponent("bootstrap.py").path, "convert.py"] + args : ["-E", "-s", "-B", backend.source.appendingPathComponent("convert.py").path] + args
-        var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("PYTHON") && !$0.key.hasPrefix("DYLD_") && $0.key != "LD_PRELOAD" && $0.key != "__PYVENV_LAUNCHER__" }
-        environment.merge(backend.environment) { _, value in value }; environment["PYTHONDONTWRITEBYTECODE"] = "1"
-        task.environment = environment
+        let task = Process()
+        backend.configure(task, script: "convert.py", arguments: args)
         let stdout = Pipe(), stderr = Pipe(); task.standardOutput = stdout; task.standardError = stderr
         try cancellation.attach(task)
         defer { cancellation.detach() }

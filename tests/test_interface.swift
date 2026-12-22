@@ -19,6 +19,16 @@ struct InterfaceSmoke {
         app.buildInterface()
         precondition(app.window.contentMinSize == NSSize(width: 760, height: 570))
         precondition(app.fileTable.numberOfRows == 0)
+        precondition(app.saveReports.state == .on)
+        app.saveReports.state = .off
+        app.rememberConversionOptions()
+        let restored = ConverterApp(preferences: preferences)
+        restored.buildInterface()
+        precondition(restored.saveReports.state == .off)
+        restored.setBusy(true); precondition(!restored.saveReports.isEnabled)
+        restored.setBusy(false); precondition(restored.saveReports.isEnabled)
+        app.saveReports.state = .on
+        app.rememberConversionOptions()
         for selection in [Array(inspected.prefix(1)), inspected, Array(inspected.suffix(2)), inspected] {
             app.infos = selection
             app.files = selection.compactMap { $0["path"] as? String }

@@ -63,6 +63,72 @@ class BatchTests(unittest.TestCase):
             saved = json.loads(Path(path).read_text())
             self.assertEqual(saved["success"], 1)
             self.assertEqual(len(saved["results"]), 1)
+            folder = Path(saved["output"])
+            self.assertEqual(saved["outputs"], [str(folder)])
+            self.assertEqual(saved["reports"], [path])
+            self.assertEqual(saved["result_files"], [saved["results"][0]["output"]])
+            self.assertNotIn("commands", saved["results"][0])
+            self.assertNotIn("targets", saved["results"][0])
+            self.assertEqual(Path(path).stat().st_mode & 0o777, 0o600)
+            self.assertEqual(Path(path).parent.stat().st_mode & 0o777, 0o700)
+            for source in self.sources:
+                if source.parent != folder:
+                    self.assertNotIn(str(source.parent), json.dumps(saved))
+
+    def test_report_free_outputs_retain_status_and_originals(self):
+        for options in (["--here"], ["--output", str(self.work / "destination")]):
+            result = self.run_batch("--no-report", "--to", "yaml", *options)
+            self.assertEqual(result["success"], 2)
+            self.assertEqual(result["reports"], [])
+            self.assertEqual(result["report_failures"], 0)
+            self.assertTrue(all(Path(p).exists() for p in result["result_files"]))
+            self.assertTrue(all(p.is_file() for p in self.sources))
+            self.assertFalse((self.work / "reports").exists())
+            self.assertFalse(list(self.work.rglob("conversion-report*.json")))
+
+    def test_report_free_destination_omits_layer_diagnostics(self):
+        source = self.work / "Places.geojson"
+        shutil.copy2(ROOT / "examples/Places.geojson", source)
+        self.sources = [source]
+        result = self.run_batch("--no-report", "--output", str(self.work / "maps"), "--to", "gpkg")
+        self.assertEqual(result["success"], 1)
+        self.assertEqual([p.suffix for p in Path(result["result_files"][0]).iterdir()], [".gpkg"])
+        self.assertFalse(list(self.work.rglob("conversion-report*.json")))
+
+    def test_report_storage_failure_preserves_success(self):
+        argv = [
+            "convert.py",
+            "--output",
+            str(self.work),
+            "--to",
+            "yaml",
+            "--",
+            *map(str, self.sources),
+        ]
+        events = []
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(convert.signal, "signal"),
+            patch.object(convert, "emit", events.append),
+            patch.object(convert, "save_report", side_effect=OSError(errno.ENOSPC, "Full")),
+        ):
+            self.assertEqual(convert.main(), 0)
+        self.assertEqual(events[-1]["event"], "complete")
+        self.assertEqual(events[-1]["success"], 2)
+        self.assertEqual(events[-1]["reports"], [])
+        self.assertEqual(events[-1]["report_failures"], 1)
+        self.assertTrue(all(Path(p).exists() for p in events[-1]["result_files"]))
+
+    def test_report_write_cleanup_and_exclusive_creation(self):
+        path = self.work / "report.json"
+        with patch.object(convert.json, "dump", side_effect=OSError(errno.ENOSPC, "Full")):
+            with self.assertRaises(OSError):
+                convert.save_report(path, {})
+        self.assertFalse(path.exists())
+        path.write_text("existing")
+        with self.assertRaises(FileExistsError):
+            convert.save_report(path, {})
+        self.assertEqual(path.read_text(), "existing")
 
     def test_chosen_destination_and_name_collisions(self):
         destination = self.work / "chosen"

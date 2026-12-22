@@ -22,6 +22,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     let location = NSPopUpButton()
     let saveDefault = NSButton(title: "Set as Default", target: nil, action: nil)
     let skipSame = NSButton(checkboxWithTitle: "Skip files already in target format", target: nil, action: nil)
+    let saveReports = NSButton(checkboxWithTitle: "Save a conversion report", target: nil, action: nil)
     let openAfter = NSButton(checkboxWithTitle: "Open results when finished", target: nil, action: nil)
     let jobs = NSPopUpButton()
     let crs = NSTextField(string: "")
@@ -414,6 +415,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         jobs.isEnabled = !value
         skipSame.isEnabled = !value
         openAfter.isEnabled = !value
+        saveReports.isEnabled = !value
         saveDefault.isEnabled = !value && !here
         refreshPresentation()
         if !value { automation?.manualBatchFinished() }
@@ -425,17 +427,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         let backend: BackendPaths
         do { backend = try backendPaths() }
         catch { completion(1, "", error.localizedDescription); return }
-        task.executableURL = backend.python
-        task.arguments = backend.bundled
-            ? ["-I", "-S", "-B", backend.source.appendingPathComponent("bootstrap.py").path, script] + args
-            : ["-E", "-s", "-B", backend.source.appendingPathComponent(script).path] + args
-        var env = ProcessInfo.processInfo.environment
-        if backend.bundled {
-            env = env.filter { !$0.key.hasPrefix("PYTHON") && !$0.key.hasPrefix("DYLD_") && $0.key != "LD_PRELOAD" && $0.key != "__PYVENV_LAUNCHER__" }
-        }
-        env.merge(backend.environment) { _, value in value }
-        env["PYTHONDONTWRITEBYTECODE"] = "1"
-        task.environment = env
+        backend.configure(task, script: script, arguments: args)
         guard FileManager.default.isExecutableFile(atPath: task.executableURL!.path) else {
             completion(1, "", backend.bundled ? "The app's conversion runtime is incomplete. Download a complete replacement app." : "The conversion runtime is missing. Run python3 install.py from the UltraConvert repository.")
             return
@@ -605,6 +597,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         var args = ["--plan", planURL.path, "--jobs", String(jobs.indexOfSelectedItem + 1), "--progress"]
         args += here ? ["--here"] : ["--output", (outputURL ?? defaultFolder()).path]
         if skipSame.state == .on { args += ["--skip-same"] }
+        if saveReports.state == .off { args.append("--no-report") }
         args += qualityArguments
         args += sourceCRSArguments
         launch(args + ["--"] + files) { code, output, error in
@@ -632,7 +625,12 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                     guard let error = item["error"] as? String else { return nil }
                     return "\(item["name"] ?? "file"): \(error)"
                 }
-                if !errors.isEmpty {
+                if (report["report_failures"] as? Int ?? 0) > 0 {
+                    self.phase = .attention
+                    self.summary.stringValue = "Some reports could not be saved. Check each file in the queue. Completed outputs are safe."
+                } else if self.reportURLs.isEmpty {
+                    self.summary.stringValue = errors.isEmpty ? "Originals retained. No conversion report saved." : "Review errors in the queue. Retry Failed selects only those files. No conversion report saved."
+                } else if !errors.isEmpty {
                     self.summary.stringValue = "\(errors.count) \(errors.count == 1 ? "file needs" : "files need") attention. Right-click a failed file to copy its error details, or open Report. Retry Failed loads only those files for review."
                 } else if self.publishedURLs.isEmpty {
                     self.summary.stringValue = "No new files were created. Matching files stayed at their original locations; see Report for details."
@@ -640,7 +638,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                     self.summary.stringValue = self.resultsHere ? "Saved beside the originals. Companion files use one folder. Reports are kept separately; click Report for details." : "Saved in \(self.resultURLs.count) output folder(s). Originals retained. Click Report for format notes."
                 }
                 self.reveal.isHidden = self.publishedURLs.isEmpty
-                self.reportButton.isHidden = false
+                self.reportButton.isHidden = self.reportURLs.isEmpty
                 self.lastSummary = "UltraConvert: \(report["success"] ?? 0) converted, \(report["skipped"] ?? 0) skipped, \(report["failed"] ?? 0) failed.\(code == 130 ? " Cancelled." : "")"
                 self.progress.doubleValue = 1
                 if self.openAfter.state == .on && !self.publishedURLs.isEmpty { self.showResults() }
@@ -693,7 +691,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
 
     @objc func cancelConversion() { process?.terminate(); status.stringValue = "Cancelling…"; cancel.isEnabled = false }
     @objc func showResults() {
-        guard !publishedURLs.isEmpty else { status.stringValue = "No new outputs in this batch. See Report for skipped or failed files."; return }
+        guard !publishedURLs.isEmpty else { status.stringValue = "No new outputs in this batch. Check the queue for skipped or failed files."; return }
         if resultsHere && !publishedURLs.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(Array(publishedURLs.prefix(8))) }
         else if resultURLs.count > 1 { NSWorkspace.shared.activateFileViewerSelecting(Array(resultURLs.prefix(8))) }
         else if let url = resultURL { NSWorkspace.shared.open(url) }
@@ -752,12 +750,8 @@ struct UltraConvertMain {
             do {
                 let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/UltraConvert")
                 let backend = try BackendPaths(contents: Bundle.main.bundleURL.appendingPathComponent("Contents"), support: support)
-                let process = Process(); process.executableURL = backend.python
-                process.arguments = backend.bundled
-                    ? ["-I", "-S", "-B", backend.source.appendingPathComponent("bootstrap.py").path, "diagnostics.py"]
-                    : ["-E", "-s", "-B", backend.source.appendingPathComponent("diagnostics.py").path]
-                process.environment = ProcessInfo.processInfo.environment.merging(backend.environment) { _, new in new }
-                process.standardInput = FileHandle.nullDevice
+                let process = Process()
+                backend.configure(process, script: "diagnostics.py", arguments: [])
                 process.standardOutput = FileHandle.standardOutput; process.standardError = FileHandle.standardError
                 try process.run(); process.waitUntilExit(); exit(process.terminationStatus)
             } catch {

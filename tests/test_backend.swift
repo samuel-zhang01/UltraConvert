@@ -76,6 +76,10 @@ struct BackendSmoke {
         for name in ["convert.py", "compression_profiles.py", "diagnostics.py", "runtime_tools.py", "structured.py", "geospatial.py", "guards.py", "policy.xml"] { try Data(name.utf8).write(to: sealed.appendingPathComponent(name)) }
         let sourceUpdate = try BackendPaths(contents: contents, support: support, brewPrefixes: [])
         precondition(sourceUpdate.source.path == sealed.resolvingSymlinksInPath().standardizedFileURL.path && !sourceUpdate.bundled && sourceUpdate.python == legacy.python)
+        let external = Process()
+        sourceUpdate.configure(external, script: "diagnostics.py", arguments: [], inherited: ["PRIVATE_TOKEN": "sample", "PYTHONPATH": "/tmp", "PATH": "/tmp"])
+        precondition(external.environment?["PRIVATE_TOKEN"] == nil && external.environment?["PYTHONPATH"] == nil)
+        precondition(external.environment?["PATH"]?.contains("/tmp") == false)
         try fm.removeItem(at: sealed.appendingPathComponent("convert.py"))
         try fm.createSymbolicLink(at: sealed.appendingPathComponent("convert.py"), withDestinationURL: contents.appendingPathComponent("Helpers/python"))
         do { _ = try BackendPaths(contents: contents, support: support, brewPrefixes: []); preconditionFailure("Escaped sealed script accepted") } catch {}
@@ -86,6 +90,10 @@ struct BackendSmoke {
         let backend = try BackendPaths(contents: contents, support: support, brewPrefixes: [])
         precondition(backend.bundled && backend.python.path.hasSuffix("Helpers/python"))
         precondition(!backend.environment["PATH"]!.contains("homebrew"))
+        let process = Process()
+        backend.configure(process, script: "convert.py", arguments: ["--inspect"], inherited: ["DYLD_LIBRARY_PATH": "sample", "PATH": "/tmp"])
+        precondition(process.environment?["DYLD_LIBRARY_PATH"] == nil && process.environment?["PATH"] == backend.environment["PATH"])
+        precondition(process.arguments?.suffix(2) == ["convert.py", "--inspect"])
         for path in ["/usr/bin/true", "../../../usr/bin/true", "Helpers/missing"] {
             metadata["python"] = path
             try JSONSerialization.data(withJSONObject: metadata).write(to: manifest)

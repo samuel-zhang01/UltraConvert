@@ -75,6 +75,22 @@ struct BackendPaths {
         environment = env
         bundled = true
     }
+
+    func configure(_ process: Process, script: String, arguments: [String], inherited: [String: String] = ProcessInfo.processInfo.environment) {
+        precondition(["convert.py", "diagnostics.py"].contains(script))
+        process.executableURL = python
+        process.arguments = (bundled
+            ? ["-I", "-S", "-B", source.appendingPathComponent("bootstrap.py").path, script]
+            : ["-E", "-s", "-B", source.appendingPathComponent(script).path]) + arguments
+        let allowed: Set<String> = ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ"]
+        var env = inherited.filter { allowed.contains($0.key) }
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env.merge(environment) { _, sealed in sealed }
+        process.environment = env
+        process.standardInput = FileHandle.nullDevice
+        process.currentDirectoryURL = source
+    }
 }
 
 extension ConverterApp {

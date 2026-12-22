@@ -260,6 +260,8 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         skipSame.toolTip = "Matching files are recorded as skipped and remain in their original folder."
         skipSame.state = preferences.bool(forKey: "skipSame") ? .on : .off
         skipSame.target = self; skipSame.action = #selector(skipOptionChanged)
+        saveReports.state = preferences.bool(forKey: "omitConversionReports") ? .off : .on
+        saveReports.toolTip = "Reports include local paths, errors and format notes. Turn off to keep results in the queue only."
         openAfter.state = preferences.bool(forKey: "openAfter") ? .on : .off
         jobs.addItems(withTitles: ["1 file at a time", "2 files at a time", "3 files at a time", "4 files at a time"])
         jobs.selectItem(at: max(0, min(3, preferences.integer(forKey: "jobs") == 0 ? 1 : preferences.integer(forKey: "jobs") - 1)))
@@ -267,6 +269,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         jobs.setAccessibilityLabel("Batch concurrency")
         optionsBody.addArrangedSubview(skipSame)
         optionsBody.addArrangedSubview(openAfter)
+        optionsBody.addArrangedSubview(saveReports)
         let concurrency = NSStackView(views: [uiLabel("Convert", size: 13, color: .secondaryLabelColor), jobs]); concurrency.spacing = 10
         optionsBody.addArrangedSubview(concurrency)
         optionsBody.addArrangedSubview(uiLabel("Convert two files at a time for most batches. Choose one for large videos or maps to use less memory.", size: 13))

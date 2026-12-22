@@ -84,7 +84,9 @@ Manual conversion keeps originals and existing outputs. Name collisions get numb
 
 **Quality and size:** for a supported lossy output, turn on **Custom quality** below its format picker. Drag toward **Smaller** or **Higher quality**; each image/audio/video group has its own setting. Leave it off to use the established encoder defaults. Audio shows a size estimate from duration and target bitrate; actual size varies. For one video, **Estimate Size…** encodes short temporary samples at the chosen quality and shows a rough size. Re-estimate after moving the slider. Image size depends on content and has no numeric estimate. A setting of 100 can still be lossy and cannot restore missing source detail. Custom media profiles use 48 kHz audio. Lossless outputs keep their standard profile. **Skip files already in target format** takes priority and skips re-encoding, including custom quality.
 
-**On `main` for the next release** — The queue marks matching files **Will skip**. The Convert button and size estimates count only files that will run. If the whole queue matches, choose another format or open **Batch options** and turn off **Skip files already in target format**. To see a fresh video estimate after moving the slider, click **Estimate Again…**. The current download remains 1.9.2.
+**Skipping matches.** The queue marks matching files **Will skip**. The Convert button and size estimates count only files that will run. If the whole queue matches, choose another format or open **Batch options** and turn off **Skip files already in target format**. To see a fresh video estimate after moving the slider, click **Estimate Again…**.
+
+**Report privacy.** Open **Batch options** and clear **Save a conversion report** to keep the results in the queue without writing a JSON report. Reports are on by default. The app remembers your choice after you start a conversion. Existing reports and folder rule history stay in place.
 
 **Save-location reminder:** the bottom bar always shows where the next batch will save. Click **Save location…** to jump to its controls, including in a compact window.
 
@@ -181,7 +183,7 @@ Engines: FFmpeg/FFprobe, ImageMagick, GDAL/OGR, Pandoc, Calibre, Monkey’s Audi
 | Missing runtime/engine | Open **Help → Check Setup…**; rerun the current installer if needed. |
 | Finder action missing | Check Finder enable switches, select files, and reopen the Finder window. |
 | Rule did not run | Check saved/enabled state, Pause, Activity and whether the file predates watching. |
-| Some files failed | Read each error in **Report**. Other files can still succeed. |
+| Some files failed | Right-click a failed file for details or open **Report** if enabled. Other files can still succeed. |
 | Several app copies appear | Use the installer’s reported location. Updates reuse the managed app; build artifacts are not installed copies. |
 
 Reopen **Getting Started…** for the offline guide. [Full usage and troubleshooting](docs/USAGE.md) · [Command-line usage](docs/USAGE.md#command-line).

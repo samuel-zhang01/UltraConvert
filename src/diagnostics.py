@@ -2,7 +2,6 @@
 
 import concurrent.futures
 import json
-import os
 import platform
 import plistlib
 import subprocess
@@ -10,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from runtime_tools import bundled_runtime, runtime_environment, tool
+from runtime_tools import bundled_runtime, engine_environment, tool
 
 PROBES = {
     "FFmpeg": ("ffmpeg", "-version"),
@@ -41,7 +40,7 @@ def probe(name, args):
                 stderr=subprocess.STDOUT,
                 timeout=8,
                 check=False,
-                env={**os.environ, **runtime_environment(), "PYTHONDONTWRITEBYTECODE": "1"},
+                env=engine_environment(),
             )
             log.seek(0)
             text = log.read(4096).decode("utf-8", errors="replace").strip()
@@ -90,6 +89,7 @@ def check_packages():
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
+            env=engine_environment(),
             timeout=8,
             check=False,
         )

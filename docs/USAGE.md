@@ -83,7 +83,7 @@ Audio estimates use the total known duration and target bitrate. They are estima
 
 **Skip files already in target format** skips re-encoding even when custom quality is enabled. Turn it off to recompress an existing MP3/JPEG/etc. Manual conversions continue to keep originals. Folder rules retain their existing encoder defaults; these sliders apply to manual batches.
 
-On `main` for the next release, **Will skip** marks files already in the selected format. The Convert button counts only pending files and stays disabled when every file matches. Change the target or open **Batch options** and turn off **Skip files already in target format**. After a conversion, the report for the last run stays available while the queue previews your next settings.
+**Will skip** marks files already in the selected format. The Convert button counts only pending files and stays disabled when every file matches. Change the target or open **Batch options** and turn off **Skip files already in target format**. After a conversion, the report for the last run stays available while the queue previews your next settings.
 
 The quality panel excludes skipped files from estimates. Estimated sizes include the original size and an approximate smaller/larger comparison. **Estimate Again…** refreshes a sampled estimate after changing its settings or selection. Sampling reports its current scene; **Cancel** stops it and removes temporary samples. Source files and existing outputs stay untouched. The percentage comparison is an estimate, not a size guarantee, and short audio clips can be larger than their bitrate estimate because of file overhead.
 
@@ -114,7 +114,8 @@ The watcher uses native filesystem events. It has **no polling timer or conversi
 ## Useful controls
 
 - **Skip files already in target format:** matching files stay at their original location and are recorded as skipped. They are not copied to the output folder.
-- **Batch options:** expand this row to show skip-matching, concurrency and automatic result opening.
+- Expand **Batch options** to choose whether to skip matches, open results, save reports or convert several files at once.
+- **Save a conversion report** is on by default. Turn it off before converting to skip writing the JSON report in either location. The app remembers the choice when a conversion starts. Use the queue to inspect results and right-click a failed file to copy its error details. This choice leaves earlier reports and folder rule activity in place. If a report cannot be saved, the app shows a warning and keeps completed outputs.
 - **1–4 files at a time:** converts that many files at once. Two is the default. Use one for large media or GIS inputs to reduce memory pressure; four can help batches of small files.
 - **Open results when finished:** reveals converted files for Convert Here, or opens the destination batch folder, after completion.
 - **File-row right-click:** choose a target through **Review Only Selected Files Here as → category → format**, reveal the original, reveal its converted result, copy file names or error details, or remove the selected rows from the queue. Removing rows keeps the files on disk.
@@ -164,7 +165,7 @@ Every listed entry passed a representative encode/decode round trip. Conversions
 
 ### Preservation limits
 
-**Changes on `main` for the next release**
+**Compatibility notes**
 
 - For surround inputs, MP3, WMA, WMV, MPG, MPEG, VOB and 3GP use a stereo mix. Choose FLAC or WAV to keep compatible multichannel audio. APE is offered for mono and stereo sources only.
 - An export that loses its expected audio or produces a severely shortened video can be refused. Check the source timestamps before retrying. Folder rules cannot extract audio after converting to GIF.

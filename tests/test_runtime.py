@@ -1,6 +1,8 @@
 """A bundled app must resolve only contained tools and reject broken manifests."""
 
 import json
+import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -38,7 +40,7 @@ class BundledRuntimeTests(unittest.TestCase):
             runtime = runtime_tools.bundled_runtime(source)
             with patch.object(runtime_tools, "bundled_runtime", return_value=runtime):
                 with patch.object(
-                    runtime_tools.shutil, "which", side_effect=AssertionError("PATH was consulted")
+                    shutil, "which", side_effect=AssertionError("PATH was consulted")
                 ):
                     self.assertEqual(
                         runtime_tools.tool("ffmpeg"), str((contents / "Helpers/ffmpeg").resolve())
@@ -48,6 +50,26 @@ class BundledRuntimeTests(unittest.TestCase):
                         runtime_tools.tool("missing")
             self.assertNotIn("/opt/homebrew", runtime["environment"]["PATH"])
             self.assertEqual(runtime["environment"]["GDAL_DRIVER_PATH"], "disable")
+
+    def test_environment_and_executable_resolution_are_explicit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            executable = Path(temp) / "uc-test-only-tool"
+            executable.touch(mode=0o700)
+            env = {
+                "HOME": temp,
+                "PATH": temp,
+                "PRIVATE_TOKEN": "test",
+                "PYTHONPATH": temp,
+                "MAGICK_CODER_MODULE_PATH": temp,
+                "DYLD_LIBRARY_PATH": temp,
+            }
+            with patch.dict(os.environ, env, clear=True):
+                child = runtime_tools.engine_environment()
+                self.assertEqual(child["HOME"], temp)
+                self.assertNotIn(temp, child["PATH"])
+                self.assertTrue(set(env).difference({"HOME", "PATH"}).isdisjoint(child))
+                with self.assertRaises(FileNotFoundError):
+                    runtime_tools.tool(executable.name)
 
     def test_missing_absolute_and_traversing_paths_are_rejected(self):
         for path in ("Helpers/missing", "/usr/bin/true", "../../../../usr/bin/true"):

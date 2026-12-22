@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.9.3 — 2026-12-22
+
+- Added **Save a conversion report** in Batch options. Reports are on by default. Turning them off keeps per-file results in the queue.
+- Omit raw tool commands from new reports, separate results by source folder for Convert Here and preserve completed outputs when report storage fails.
+- Limit the environment passed to conversion tools, folder rule jobs and setup checks. Resolve tools from known installation locations.
 
 - Keep queue labels, button counts and estimates in sync when skipping matching files. Avoid restarting fades on repeated clicks and respect Reduce Motion.
 - Fix a macOS hang during mixed GeoPackage and media inspection. Reduce repeated file checks and sample probes.

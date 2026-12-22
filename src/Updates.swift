@@ -183,6 +183,7 @@ extension ConverterApp {
         preferences.set(here ? "here" : "destination", forKey: "outputMode")
         preferences.set(skipSame.state == .on, forKey: "skipSame")
         preferences.set(openAfter.state == .on, forKey: "openAfter")
+        preferences.set(saveReports.state == .off, forKey: "omitConversionReports")
         preferences.set(jobs.indexOfSelectedItem + 1, forKey: "jobs")
     }
 }

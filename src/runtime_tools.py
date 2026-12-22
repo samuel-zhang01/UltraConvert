@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 from functools import lru_cache
 from pathlib import Path
 
@@ -47,6 +46,17 @@ def runtime_environment():
     return {} if runtime is None else runtime["environment"]
 
 
+def engine_environment(overrides=None):
+    """Do not forward shell secrets, loader flags, or user-selected plugin paths."""
+    keys = ("HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ")
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    env.update(PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", PYTHONDONTWRITEBYTECODE="1")
+    env.update(runtime_environment())
+    if overrides:
+        env.update(overrides)
+    return env
+
+
 def tool(name):
     runtime = bundled_runtime()
     if runtime is not None:
@@ -71,9 +81,6 @@ def tool(name):
         path = Path(prefix) / name
         if path.exists():
             return str(path)
-    found = shutil.which(name)
-    if found:
-        return found
     raise FileNotFoundError(
         f"Missing conversion tool: {name}. Run install.py from the source repository."
     )

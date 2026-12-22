@@ -26,7 +26,7 @@ from defusedxml import ElementTree
 import compression_profiles as compression
 import guards
 import structured
-from runtime_tools import runtime_environment, tool
+from runtime_tools import engine_environment, runtime_environment, tool
 
 FORMATS = {
     "geo": "geojson gpkg shp kml kmz gpx gml wkt".split(),
@@ -101,12 +101,18 @@ def run(args, cwd=None, log=None, timeout=21600, progress=None):
     if CANCEL.is_set():
         raise InterruptedError("Conversion cancelled")
     args = [tool(args[0]), *map(str, args[1:])]
-    env = dict(os.environ, **ENGINE_ENV)
+    env = engine_environment(ENGINE_ENV)
     # File-backed streams prevent verbose/malicious engines exhausting memory or
     # deadlocking the caller's pipe readers. Only a bounded result/tail is read.
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         process = subprocess.Popen(
-            args, cwd=cwd, env=env, stdout=out, stderr=err, start_new_session=True
+            args,
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=err,
+            start_new_session=True,
         )
         with LOCK:
             PROCESSES.add(process)
@@ -958,6 +964,7 @@ def convert_one(
     here=False,
     quality=None,
     progress=False,
+    omit_report=False,
 ):
     source = Path(info["path"])
     label = guards.output_name(source.stem)
@@ -1078,12 +1085,13 @@ def convert_one(
                 raise ValueError("Source changed during conversion. Select the file again.")
             if CANCEL.is_set():
                 raise InterruptedError("Conversion cancelled")
-            if here:
-                # Layer audit metadata belongs in the report, not beside a standalone GPKG.
+            if here or omit_report:
+                # Keep optional layer diagnostics out of report-free exports.
                 layers = stage / "layers.json"
                 if cat == "geo" and layers.is_file():
                     result["layers"] = json.loads(guards.bounded_read(layers, 1024 * 1024))
                     layers.unlink()
+            if here:
                 final = publish_here(stage, batch, label, target)
             else:
                 # Destination batches retain their per-job bundles and resource references.
@@ -1105,6 +1113,20 @@ def emit(data):
         print(json.dumps(data, ensure_ascii=False), flush=True)
 
 
+def save_report(path, report):
+    # Exclusive creation preserves any existing report. Clean up a partial
+    # write on failure without touching a file we didn't create.
+    with path.open("x", encoding="utf-8") as stream:
+        try:
+            os.fchmod(stream.fileno(), 0o600)
+            json.dump(report, stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
+            stream.flush()
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
+
+
 def main():
     CANCEL.clear()
     signal.signal(signal.SIGTERM, cancel)
@@ -1122,6 +1144,7 @@ def main():
     parser.add_argument(
         "--here", action="store_true", help="Save converted files directly beside their sources"
     )
+    parser.add_argument("--no-report", action="store_true", help="Return results in memory only")
     parser.add_argument(
         "--reports-dir",
         type=Path,
@@ -1229,7 +1252,7 @@ def main():
     if args.here and any(not p.is_dir() for p in parents):
         raise ValueError("A source folder is unavailable; choose a destination folder instead")
     try:
-        if args.here:
+        if args.here and not args.no_report:
             report_root = (
                 (
                     args.reports_dir
@@ -1238,13 +1261,15 @@ def main():
                 .expanduser()
                 .absolute()
             )
-            report_root.mkdir(parents=True, exist_ok=True)
+            report_root.mkdir(mode=0o700, parents=True, exist_ok=True)
             report_folder = report_root / f"Converted {stamp} {uuid.uuid4().hex[:8]}"
-            report_folder.mkdir(exist_ok=False)
+            report_folder.mkdir(mode=0o700, exist_ok=False)
             created.append(report_folder)
         for parent in parents:
             if args.here:
                 batches[parent] = parent
+                if args.no_report:
+                    continue
                 name = (
                     "conversion-report.json"
                     if len(parents) == 1
@@ -1254,10 +1279,11 @@ def main():
             else:
                 parent.mkdir(parents=True, exist_ok=True)
                 batch = parent / f"Converted {stamp} {uuid.uuid4().hex[:8]}"
-                batch.mkdir(exist_ok=False)
+                batch.mkdir(mode=0o700, exist_ok=False)
                 created.append(batch)
                 batches[parent] = batch
-                report_paths[parent] = batch / "conversion-report.json"
+                if not args.no_report:
+                    report_paths[parent] = batch / "conversion-report.json"
     except OSError:
         for batch in created:
             batch.rmdir()
@@ -1296,6 +1322,7 @@ def main():
                 args.here,
                 getattr(args, "quality_" + info["category"], None) or args.quality,
                 args.progress and len(infos) == 1,
+                args.no_report,
             ): i
             for i, info in enumerate(infos)
         }
@@ -1314,7 +1341,8 @@ def main():
         "date": datetime.datetime.now().astimezone().isoformat(),
         "output": str(first_batch),
         "outputs": list(map(str, batches.values())),
-        "reports": list(map(str, report_paths.values())),
+        "reports": [],
+        "report_failures": 0,
         "result_files": [r["output"] for r in results if r["output"]],
         "placement": "here" if args.here else "destination",
         "success": sum(r["success"] and not r.get("skipped") for r in results),
@@ -1323,33 +1351,46 @@ def main():
         "cancelled": CANCEL.is_set(),
         "results": sorted(results, key=lambda r: r["path"]),
     }
-    for parent, batch in batches.items():
-        saved = dict(
-            report,
-            output=str(batch),
-            results=[
-                r
-                for r in report["results"]
-                if (Path(r["path"]).parent if args.here else destination) == parent
-            ],
-        )
-        saved["overall"] = {
-            key: report[key] for key in ("success", "skipped", "failed", "cancelled")
-        }
-        saved["success"] = sum(r["success"] and not r.get("skipped") for r in saved["results"])
-        saved["skipped"] = sum(bool(r.get("skipped")) for r in saved["results"])
-        saved["failed"] = sum(not r["success"] for r in saved["results"])
-        with report_paths[parent].open("x", encoding="utf-8") as stream:
-            stream.write(json.dumps(saved, indent=2, ensure_ascii=False) + "\n")
+    # Never persist engine argument lists or raw command logs. Each folder's
+    # report refers only to that folder, even when names repeat across inputs.
     report["results"] = [
         {k: v for k, v in r.items() if k not in ("commands", "targets")} for r in report["results"]
     ]
+    grouped = {parent: [] for parent in report_paths}
+    if grouped:
+        for result in report["results"]:
+            grouped[Path(result["path"]).parent if args.here else destination].append(result)
+    for parent, path in report_paths.items():
+        subset = grouped[parent]
+        batch = str(batches[parent])
+        saved = {
+            "date": report["date"],
+            "placement": report["placement"],
+            "output": batch,
+            "outputs": [batch],
+            "reports": [str(path)],
+            "result_files": [r["output"] for r in subset if r["output"]],
+            "success": sum(r["success"] and not r.get("skipped") for r in subset),
+            "skipped": sum(bool(r.get("skipped")) for r in subset),
+            "failed": sum(not r["success"] for r in subset),
+            "cancelled": report["cancelled"],
+            "results": subset,
+        }
+        try:
+            save_report(path, saved)
+        except OSError:
+            # Exports are already committed. A reporting failure must never
+            # prompt automatic retries of successful files.
+            report["report_failures"] += 1
+        else:
+            report["reports"].append(str(path))
     emit({"event": "complete", **report})
     return 130 if CANCEL.is_set() else 1 if report["failed"] else 0
 
 
 if __name__ == "__main__":
     try:
+        os.umask(0o077)
         sys.exit(main())
     except (OSError, ValueError) as exc:
         print(f"UltraConvert: {exc}", file=sys.stderr)
