@@ -28,8 +28,7 @@ struct RuleCondition: Codable, Equatable {
         let name = file.url.lastPathComponent.lowercased()
         switch field {
         case .format:
-            let aliases = ["jpeg": "jpg", "yml": "yaml"]
-            return (aliases[file.format.lowercased()] ?? file.format.lowercased()) == (aliases[value] ?? value)
+            return FormatCatalog.sameFormat(file.format.lowercased(), value)
         case .category: return file.category.lowercased() == value
         case .nameContains: return name.contains(value)
         case .namePrefix: return name.hasPrefix(value)
@@ -74,13 +73,15 @@ struct WatchRule: Codable, Equatable, Identifiable {
         // Once a conversion establishes a format, incompatible later blocks
         // can be rejected before enabling the watcher rather than on every file.
         var previousFormat = matchAll ? conditions.first(where: { $0.field == .format })?.value.lowercased() : nil
+        var audioPossible = previousFormat != "gif"
         for step in steps {
             if step.kind == .convert {
                 guard FormatCatalog.all.contains(step.value) else { throw AutomationIssue("Choose a supported conversion format.") }
-                if let previousFormat, let group = FormatCatalog.groups.first(where: { $0.formats.contains(previousFormat) }) {
-                    let targets = group.formats + (group.id == "video" ? FormatCatalog.groups.first(where: { $0.id == "audio" })!.formats : [])
+                if let previousFormat {
+                    let targets = FormatCatalog.targets(after: previousFormat, hasAudio: audioPossible)
                     guard targets.contains(step.value) else { throw AutomationIssue("A Convert block cannot go from \(previousFormat.uppercased()) to \(step.value.uppercased()). Change or remove that block, then preview a file.") }
                 }
+                if step.value == "gif" { audioPossible = false }
                 previousFormat = step.value
             } else { _ = try RuleNaming.render(step.value, name: "Example", format: "mp3", date: Date(timeIntervalSince1970: 0)) }
         }

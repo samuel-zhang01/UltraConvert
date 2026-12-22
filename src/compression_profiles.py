@@ -159,7 +159,7 @@ def note(category, target, quality):
     if not supported(category, target):
         return f"Custom quality does not apply to {target.upper()}; its standard profile is used."
     if target in AUDIO_KBPS and category in ("audio", "video"):
-        return f"Custom quality {quality}/100 uses a {audio_bitrate(target, quality)} kbps target audio bitrate at 48 kHz with the original channel count. Actual size varies with content and container overhead. Higher quality cannot restore source detail."
+        return f"Custom quality {quality}/100 uses a {audio_bitrate(target, quality)} kbps target audio bitrate at 48 kHz using the output format's channel layout. Actual size varies with content and container overhead. Higher quality cannot restore source detail."
     if category == "video":
         return f"Custom quality {quality}/100 uses the codec's video quality and audio bitrate controls. Audio uses 48 kHz. Output size depends on the content; higher quality cannot restore source detail."
     return f"Custom quality {quality}/100 uses the codec's quality controls. Output size depends on the content; 100 does not restore source detail or guarantee lossless output."

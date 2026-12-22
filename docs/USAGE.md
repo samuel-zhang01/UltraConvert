@@ -27,7 +27,7 @@ Start in the app; Finder shortcuts are optional:
 
 Once comfortable, select files in Finder → right-click → **Quick Actions → Convert Here with UltraConvert** for the same review flow, or **Convert to Destination with UltraConvert** for your saved output folder.
 
-For a mixed selection, one format selector appears for each detected category. For example, photos → WEBP, audio → OPUS, documents → DOCX and GIS → GPKG can share one batch. Video can also be converted to audio, such as MP4 → MP3 or OPUS. Unsupported files are identified; valid files can still be converted.
+For a mixed selection, one format selector appears for each detected category. For example, photos → WEBP, audio → OPUS, documents → DOCX and GIS → GPKG can share one batch. A video with a soundtrack can also become an audio file, such as MP4 → MP3 or Opus. Unsupported files are identified; valid files can still be converted.
 
 You can also open **UltraConvert** from Spotlight or Applications, drag files into the queue or click **Add Files…**, and use the same controls. Adding files appends to the queue and ignores repeats. Select queue rows and click **Remove Selected** (or press Delete); **Clear** empties the queue. These actions do not delete your original files. **Help → Getting Started** works offline. The full guide opens this detailed usage guide in your browser.
 
@@ -83,7 +83,9 @@ Audio estimates use the total known duration and target bitrate. They are estima
 
 **Skip files already in target format** skips re-encoding even when custom quality is enabled. Turn it off to recompress an existing MP3/JPEG/etc. Manual conversions continue to keep originals. Folder rules retain their existing encoder defaults; these sliders apply to manual batches.
 
-In the next release (currently on `main`), the quality panel explains which files will be skipped and excludes them from estimates. Estimated sizes include the original size and an approximate smaller/larger comparison. **Estimate Again…** refreshes a sampled estimate after changing its settings or selection. Sampling reports its current scene; **Cancel** stops it and removes temporary samples. Source files and existing outputs stay untouched. The percentage comparison is an estimate, not a size guarantee, and short audio clips can be larger than their bitrate estimate because of file overhead.
+On `main` for the next release, **Will skip** marks files already in the selected format. The Convert button counts only pending files and stays disabled when every file matches. Change the target or open **Batch options** and turn off **Skip files already in target format**. After a conversion, the report for the last run stays available while the queue previews your next settings.
+
+The quality panel excludes skipped files from estimates. Estimated sizes include the original size and an approximate smaller/larger comparison. **Estimate Again…** refreshes a sampled estimate after changing its settings or selection. Sampling reports its current scene; **Cancel** stops it and removes temporary samples. Source files and existing outputs stay untouched. The percentage comparison is an estimate, not a size guarantee, and short audio clips can be larger than their bitrate estimate because of file overhead.
 
 ## Folder rules
 
@@ -149,7 +151,7 @@ For an unresolved issue, [open a GitHub issue](https://github.com/samuel-zhang01
 
 ## Formats
 
-Every listed entry passed a representative encode/decode round trip. Conversions stay within compatible categories; video can also become audio. This is not a claim that every codec, malformed file, GIS schema, or document layout is supported.
+Every listed entry passed a representative encode/decode round trip. Conversions stay within compatible categories. Videos with a soundtrack can also become audio. This is not a claim that every codec, malformed file, GIS schema, or document layout is supported.
 
 | Category | Input and output formats |
 | --- | --- |
@@ -161,6 +163,15 @@ Every listed entry passed a representative encode/decode round trip. Conversions
 | Structured data | json, yaml, yml, plist, toml |
 
 ### Preservation limits
+
+**Changes on `main` for the next release**
+
+- For surround inputs, MP3, WMA, WMV, MPG, MPEG, VOB and 3GP use a stereo mix. Choose FLAC or WAV to keep compatible multichannel audio. APE is offered for mono and stereo sources only.
+- An export that loses its expected audio or produces a severely shortened video can be refused. Check the source timestamps before retrying. Folder rules cannot extract audio after converting to GIF.
+- GPX requires separate layers for points and routes or tracks. Split mixed layers before converting. An embedded WKT SRID takes precedence over the fallback source CRS.
+- See [format verification](audits/2026-12-22-formats.md) for the tested cases and the limits of those checks.
+
+**General limits**
 
 **Images:** multi-page TIFF is retained for TIFF output; a single-image target may keep only the first page. Lossy targets change pixels. ICNS uses native icon tooling. Colour profiles and metadata are not guaranteed.
 

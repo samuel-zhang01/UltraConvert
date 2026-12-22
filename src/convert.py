@@ -64,7 +64,8 @@ AUDIO = {
     "aiff": ["-c:a", "pcm_s24be"],
     "alac": ["-c:a", "alac", "-f", "ipod"],
     "opus": ["-c:a", "libopus", "-b:a", "128k"],
-    "wv": ["-c:a", "wavpack"],
+    # Gapless MP3 decoding can start with fewer than the minimum 128 samples.
+    "wv": ["-af", "asetnsamples=n=4096:p=0", "-c:a", "wavpack"],
 }
 CANCEL = threading.Event()
 PROCESSES = set()
@@ -186,8 +187,16 @@ def run(args, cwd=None, log=None, timeout=21600, progress=None):
     return stdout
 
 
-def probe(path):
-    return json.loads(
+def probe(path, *, measure_aac=False):
+    # Raw ADTS has no duration index. A bitrate guess can be far off for short
+    # variable-rate recordings. Bound the packet walk and reuse this probe.
+    limit = 8192
+    packet_args = (
+        ["-show_entries", "packet=duration_time", "-read_intervals", f"%+#{limit + 1}"]
+        if measure_aac
+        else []
+    )
+    result = json.loads(
         run(
             [
                 "ffprobe",
@@ -195,6 +204,7 @@ def probe(path):
                 "error",
                 "-protocol_whitelist",
                 "file,pipe",
+                *packet_args,
                 "-show_format",
                 "-show_streams",
                 "-of",
@@ -204,6 +214,15 @@ def probe(path):
             timeout=60,
         )
     )
+    packets = result.pop("packets", [])
+    if result.get("format", {}).get("format_name") == "aac" and 0 < len(packets) <= limit:
+        durations = [
+            float(packet.get("duration_time") or 0) if packet.get("duration_time") != "N/A" else 0
+            for packet in packets
+        ]
+        if all(0 < value < 1 for value in durations):
+            result["format"]["duration"] = math.fsum(durations)
+    return result
 
 
 def inspect(path):
@@ -234,6 +253,8 @@ def inspect(path):
         with path.open("rb") as stream:
             head = stream.read(8192)
         fmt, category, media = None, None, None
+        parsed_json = False
+        data = None
         if head.startswith(b"PK") and zipfile.is_zipfile(path):
             guards.validate_archive(path)
             with zipfile.ZipFile(path) as archive:
@@ -250,18 +271,18 @@ def inspect(path):
                     fmt, category = "kmz", "geo"
         elif head.startswith(b"bplist00"):
             fmt, category = "plist", "config"
-        elif head.startswith(b"{\\rtf"):
+        elif head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"{\\rtf"):
             fmt, category = "rtf", "document"
         elif head.startswith(b"icns"):
             fmt, category = "icns", "image"
         elif head[60:68] == b"BOOKMOBI":
             fmt, category = ("azw3" if ext == "azw3" else "mobi"), "document"
-        elif head.startswith(b"SQLite format 3"):
-            from osgeo import gdal
-
-            ds = gdal.OpenEx(str(path), gdal.OF_VECTOR | gdal.OF_READONLY, allowed_drivers=["GPKG"])
-            if ds and ds.GetDriver().ShortName == "GPKG":
-                fmt, category = "gpkg", "geo"
+        elif head.startswith(b"SQLite format 3\0"):
+            # OGC GeoPackage application_id, including 1.0 and 1.1. Opening
+            # SQLite here can deadlock against a concurrent fork on macOS.
+            if head[68:72] not in (b"GPKG", b"GP10", b"GP11"):
+                raise ValueError("This SQLite database is not a GeoPackage")
+            fmt, category = "gpkg", "geo"
         if not fmt and (head.lstrip().startswith(b"<") or b"<plist" in head):
             try:
                 with path.open("rb") as stream:
@@ -275,13 +296,17 @@ def inspect(path):
                     fmt, category = "html", "document"
             except ElementTree.ParseError:
                 pass
-        if not fmt and (head.lstrip().startswith((b"{", b"[")) or ext in ("json", "geojson")):
+        if not fmt and (
+            head.lstrip().startswith((b"{", b"["))
+            or (ext in ("json", "geojson") and b"\0" not in head)
+        ):
             try:
                 if metadata.st_size > guards.MAX_CONFIG_BYTES and ext == "geojson":
                     fmt, category = "geojson", "geo"
                     data = None
                 else:
                     data = structured.load(path, "json")
+                    parsed_json = True
                 geotypes = {
                     "Feature",
                     "FeatureCollection",
@@ -305,8 +330,23 @@ def inspect(path):
             except ValueError, UnicodeDecodeError:
                 if ext in ("json", "geojson"):
                     raise
-        mime = run(["file", "-b", "--mime-type", str(path)], timeout=30).strip() if not fmt else ""
-        if not fmt and (mime.startswith("image/") or ext in FORMATS["image"]):
+        # Bypass the separate MIME subprocess only on strong signatures.
+        # The decoder still validates the actual file, including dimensions.
+        image = (
+            head.startswith(
+                (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"II*\0", b"MM\0*")
+            )
+            or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")
+            or head[4:12] in (b"ftypavif", b"ftypheic", b"ftypmif1")
+        )
+        av = (
+            head.startswith((b"fLaC", b"OggS", b"ID3", b"wvpk", b"\x1aE\xdf\xa3"))
+            or (head[:4] == b"RIFF" and head[8:12] in (b"WAVE", b"AVI "))
+            or head[4:12] in (b"ftypisom", b"ftypmp42", b"ftypmp41", b"ftypM4A ", b"ftypqt  ")
+        )
+        if not fmt and not av and not image and ext not in FORMATS["image"]:
+            image = run(["file", "-b", "--mime-type", str(path)], timeout=30).startswith("image/")
+        if not fmt and not av and (image or ext in FORMATS["image"]):
             with tempfile.TemporaryDirectory(prefix="ultraconvert-identify-") as temp:
                 safe_input = Path(temp) / ("input." + (ext if ext in FORMATS["image"] else "img"))
                 safe_input.symlink_to(path)
@@ -327,15 +367,17 @@ def inspect(path):
                 fmt, category = image_fmt, "image"
             else:
                 raise ValueError(f"Image format {image_fmt} is outside the configured set")
-        if not fmt and (ext in FORMATS["geo"]):
+        if not fmt and not av and ext in FORMATS["geo"]:
             fmt, category = ext, "geo"
-        if not fmt and ext in FORMATS["config"]:
-            structured.signature(structured.load(path, ext))
+        if not fmt and not av and ext in FORMATS["config"]:
             fmt, category = ext, "config"
-        if not fmt and ext in FORMATS["document"]:
+        if not fmt and not av and ext in FORMATS["document"]:
+            if ext not in ("md", "html", "tex"):
+                raise ValueError(f"Missing or invalid {ext.upper()} file header")
             fmt, category = ext, "document"
         if not fmt:
-            media = probe(path)
+            short_aac = ext == "aac" and metadata.st_size <= 4 * 1024 * 1024
+            media = probe(path, measure_aac=short_aac)
             streams = media.get("streams", [])
             video = any(
                 s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")
@@ -351,6 +393,7 @@ def inspect(path):
                 "asf": "wmv" if video else "wma",
                 "mpegts": "ts",
                 "mpeg": "mpg",
+                "mpegvideo": "mpg",
                 "wavpack": "wv",
                 "mov": "mp4" if video else "m4a",
             }
@@ -360,6 +403,7 @@ def inspect(path):
                 "asf": ["wmv", "wma"],
                 "mpegts": ["ts", "mts", "m2ts"],
                 "mpeg": ["mpg", "mpeg", "vob"],
+                "mpegvideo": ["mpg", "mpeg"],
                 "ogg": ["ogg", "ogv", "opus"],
                 "wavpack": ["wv"],
             }
@@ -370,8 +414,10 @@ def inspect(path):
             )
             if container == "ogg" and video:
                 fmt = "ogv"
-            if container == "ogg" and audio and any(s.get("codec_name") == "opus" for s in streams):
-                fmt = "opus"
+            if container == "ogg" and not video:
+                fmt = "opus" if any(s.get("codec_name") == "opus" for s in streams) else "ogg"
+            if container == "mov" and category == "audio":
+                fmt = "m4a"
             if category == "audio" and any(s.get("codec_name") == "alac" for s in streams):
                 fmt = "alac"
             if fmt not in FORMATS[category]:
@@ -385,8 +431,15 @@ def inspect(path):
                 targets += FORMATS["audio"]
         if media:
             info.update(compression.media_metadata(media))
+            if info.get("channels", 0) > 2 and "ape" in targets:
+                # Our local APE verifier accepts mono and stereo only.
+                targets.remove("ape")
+            if category == "video":
+                video_seconds = primary_video_seconds(media)
+                if video_seconds:
+                    info["video_duration"] = video_seconds
         if category == "config":
-            structured.signature(structured.load(path, fmt))
+            structured.signature(data if parsed_json else structured.load(path, fmt))
         if (
             category == "document"
             and fmt in ("md", "html", "tex", "rtf")
@@ -402,12 +455,12 @@ def inspect(path):
 def image_convert(source, fmt, dest, target, stage, execute, quality=None):
     notes = []
     # A safe basename prevents ImageMagick treating brackets/colons in filenames as image syntax.
-    link = stage / f"_input.{fmt}"
+    link = stage / f".uc-input.{fmt}"
     link.symlink_to(source)
     try:
         actual = link
         if fmt == "icns":
-            actual = stage / "_icns.png"
+            actual = stage / ".uc-icns.png"
             execute(["sips", "-s", "format", "png", str(link), "--out", str(actual)])
             notes.append(
                 "ICNS input uses the native macOS image representation; original icon size variants may be collapsed."
@@ -446,7 +499,7 @@ def image_convert(source, fmt, dest, target, stage, execute, quality=None):
             if target == "ico":
                 args += ["-resize", "256x256", "-define", "icon:auto-resize=256,128,64,48,32,16"]
             execute([*args, *compression.image_options(target, quality), str(dest)])
-            outputs = list(stage.glob(f"*.{target}"))
+            outputs = [p for p in stage.glob(f"*.{target}") if p not in (actual, link)]
             for path in outputs:
                 execute(["magick", "identify", "-ping", str(path)])
             if len(outputs) > 1:
@@ -455,11 +508,22 @@ def image_convert(source, fmt, dest, target, stage, execute, quality=None):
                 )
     finally:
         link.unlink(missing_ok=True)
-        (stage / "_icns.png").unlink(missing_ok=True)
+        (stage / ".uc-icns.png").unlink(missing_ok=True)
     return notes
 
 
-def media_convert(source, dest, target, stage, execute, quality=None, sample=None):
+def primary_video_seconds(media):
+    # A container may outlast its picture stream (audio tails, subtitles).
+    # Use only the first real video stream for truncation checks.
+    for stream in media.get("streams", []):
+        if stream.get("codec_type") == "video" and not stream.get("disposition", {}).get(
+            "attached_pic"
+        ):
+            return compression.media_metadata({"streams": [stream]}).get("duration")
+    return None
+
+
+def media_convert(source, dest, target, stage, execute, quality=None, sample=None, info=None):
     base = [
         "ffmpeg",
         "-nostdin",
@@ -482,6 +546,14 @@ def media_convert(source, dest, target, stage, execute, quality=None, sample=Non
     notes = [
         "Media export uses the first video/audio stream; subtitles, attachments and extra tracks are not retained. Lossy formats re-encode."
     ]
+    channel_options = []
+    channels = (info or {}).get("channels", 0)
+    if channels > 2 and target in ("mp3", "wma", "wmv", "mpg", "mpeg", "vob", "3gp"):
+        channel_options = ["-ac", "2"]
+        notes.append(f"{target.upper()} uses a stereo mix of the {channels}-channel source.")
+    elif channels == 6 and target in ("opus", "webm"):
+        # libopus requires the standard 5.1 layout rather than 5.1(side).
+        channel_options = ["-af", "aformat=channel_layouts=5.1"]
     if target in FORMATS["audio"]:
         if target == "ape":
             wav = stage / "_audio.wav"
@@ -497,6 +569,7 @@ def media_convert(source, dest, target, stage, execute, quality=None, sample=Non
                     "0:a:0",
                     "-vn",
                     *(audio if audio is not None else AUDIO[target]),
+                    *channel_options,
                     str(dest),
                 ]
             )
@@ -510,7 +583,7 @@ def media_convert(source, dest, target, stage, execute, quality=None, sample=Non
                 *base,
                 "-an",
                 "-filter_complex",
-                "[0:v:0]fps=12,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse",
+                "[0:V:0]fps=12,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse",
                 "-loop",
                 "0",
                 str(dest),
@@ -518,9 +591,20 @@ def media_convert(source, dest, target, stage, execute, quality=None, sample=Non
         )
         notes.append("GIF uses 12 fps and 640-pixel width, with no audio.")
     else:
-        args = ["-map", "0:v:0", "-map", "0:a:0?", "-threads", "2"]
+        args = ["-map", "0:V:0", "-map", "0:a:0?", "-threads", "2"]
         if target == "webm":
-            args += ["-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0", "-c:a", "libopus"]
+            args += [
+                "-vf",
+                "format=yuv420p|yuva420p",
+                "-c:v",
+                "libvpx-vp9",
+                "-crf",
+                "30",
+                "-b:v",
+                "0",
+                "-c:a",
+                "libopus",
+            ]
         elif target == "ogv":
             args += ["-c:v", "libtheora", "-q:v", "7", "-c:a", "libvorbis"]
         elif target == "wmv":
@@ -578,16 +662,22 @@ def media_convert(source, dest, target, stage, execute, quality=None, sample=Non
                 if target == "m2ts":
                     args += ["-mpegts_m2ts_mode", "1"]
             elif target == "3gp":
-                args += ["-ar", "44100", "-ac", "2", "-f", "3gp"]
+                args += ["-ar", "44100", "-f", "3gp"]
             elif target == "flv":
                 args += ["-f", "flv"]
         args = compression.override_options(args, compression.video_options(target, quality))
-        execute(base + args + (["-t", f"{sample[1]:.6f}"] if sample else []) + [str(dest)])
+        execute(
+            base
+            + args
+            + channel_options
+            + (["-t", f"{sample[1]:.6f}"] if sample else [])
+            + [str(dest)]
+        )
     data = probe(dest)
     required = "audio" if target in FORMATS["audio"] else "video"
     if not any(s["codec_type"] == required for s in data.get("streams", [])):
         raise ValueError(f"Output has no {required} stream")
-    return notes
+    return notes, data
 
 
 def estimate_video(info, target, quality, progress=None):
@@ -629,10 +719,17 @@ def estimate_video(info, target, quality, progress=None):
             if progress:
                 progress(index, len(samples))
             dest = stage / f"sample-{index}.{target}"
-            media_convert(
-                source, dest, target, stage, lambda args: run(args, timeout=30), quality, sample
+            _, sample_probe = media_convert(
+                source,
+                dest,
+                target,
+                stage,
+                lambda args: run(args, timeout=30),
+                quality,
+                sample,
+                info=info,
             )
-            seconds = compression.media_metadata(probe(dest)).get("duration", 0)
+            seconds = compression.media_metadata(sample_probe).get("duration", 0)
             if not 0 < seconds <= sample[1] + 1 or seconds < sample[1] * 0.8:
                 raise ValueError("A sample could not be read near its requested position.")
             total_seconds += seconds
@@ -653,7 +750,7 @@ def document_convert(source, fmt, dest, target, stage, execute):
     ]
     actual, actual_fmt = source, fmt
     if fmt in ("mobi", "azw3"):
-        actual, actual_fmt = stage / "_input.epub", "epub"
+        actual, actual_fmt = stage / ".uc-input.epub", "epub"
         execute(["ebook-convert", str(source), str(actual)])
     # Read the document once, retaining packaged media. Embed local linked images
     # explicitly so the writer's sandbox need not access arbitrary paths or URLs.
@@ -734,10 +831,10 @@ def document_convert(source, fmt, dest, target, stage, execute):
                 images(value)
 
     images(ast)
-    ast_path = stage / "_document.json"
+    ast_path = stage / ".uc-document.json"
     ast_path.write_text(json.dumps(ast))
     if target in ("mobi", "azw3"):
-        intermediate = stage / "_output.epub"
+        intermediate = stage / ".uc-output.epub"
         execute(
             [
                 "pandoc",
@@ -788,7 +885,7 @@ def document_convert(source, fmt, dest, target, stage, execute):
                 os.devnull,
             ]
         )
-    for path in (stage / "_input.epub", stage / "_output.epub", ast_path):
+    for path in (stage / ".uc-input.epub", stage / ".uc-output.epub", ast_path):
         path.unlink(missing_ok=True)
     if (stage / "_embedded").exists():
         shutil.rmtree(stage / "_embedded")
@@ -939,14 +1036,29 @@ def convert_one(
                 result["notes"] = geospatial.convert(
                     source, info["format"], dest, target, stage, execute, source_crs
                 )
-                for temporary in stage.glob("_input.*"):
-                    temporary.unlink(missing_ok=True)
+                if info["format"] in ("gml", "wkt"):
+                    shutil.rmtree(stage / ".uc-input")
             elif cat == "image":
                 result["notes"] = image_convert(
                     source, info["format"], dest, target, stage, execute, quality
                 )
             elif cat in ("audio", "video"):
-                result["notes"] = media_convert(source, dest, target, stage, execute, quality)
+                result["notes"], encoded = media_convert(
+                    source, dest, target, stage, execute, quality, info=info
+                )
+                if target in FORMATS["video"] and target != "gif":
+                    if info.get("channels") and not any(
+                        s.get("codec_type") == "audio" for s in encoded["streams"]
+                    ):
+                        raise ValueError("The video lost its audio track. No output was saved.")
+                    expected = info.get("video_duration")
+                    actual = primary_video_seconds(encoded) or compression.media_metadata(
+                        encoded
+                    ).get("duration")
+                    if expected and actual and expected > 2 and actual < expected * 0.5:
+                        raise ValueError(
+                            "The encoded video is less than half its original length. Check the source timestamps. No output was saved."
+                        )
             elif cat == "document":
                 result["notes"] = document_convert(
                     source, info["format"], dest, target, stage, execute
@@ -954,9 +1066,16 @@ def convert_one(
             if quality is not None:
                 result["quality_applied"] = compression.supported(cat, target)
                 result["notes"].append(compression.note(cat, target, quality))
-            outputs = [p for p in stage.rglob("*") if p.is_file() and not p.name.startswith("_")]
-            if not outputs or not any(p.stat().st_size for p in outputs):
+            outputs = [
+                p for p in stage.rglob("*") if p.is_file() and p.suffix.lower() == f".{extension}"
+            ]
+            if not outputs or not all(p.stat().st_size for p in outputs):
                 raise ValueError("Conversion produced no readable output")
+            current = source.stat()
+            if [current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns] != info[
+                "fingerprint"
+            ]:
+                raise ValueError("Source changed during conversion. Select the file again.")
             if CANCEL.is_set():
                 raise InterruptedError("Conversion cancelled")
             if here:
@@ -1152,6 +1271,17 @@ def main():
             "outputs": list(map(str, batches.values())),
         }
     )
+    # Initialise PROJ/SQLite on the main thread, before other workers can fork
+    # media encoders. macOS may otherwise deadlock during first database use.
+    if any(info["category"] == "geo" for info in infos):
+        try:
+            import geospatial
+
+            geospatial.osr.SpatialReference().ImportFromEPSG(4326)
+        except ImportError, RuntimeError, OSError:
+            # A missing GIS engine must not prevent unrelated jobs from running.
+            # The per-file conversion below reports its own diagnostic.
+            pass
     results = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         futures = {

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Keep queue labels, button counts and estimates in sync when skipping matching files. Avoid restarting fades on repeated clicks and respect Reduce Motion.
+- Fix a macOS hang during mixed GeoPackage and media inspection. Reduce repeated file checks and sample probes.
+- Fix GIF → WebM, MP3 → WavPack, raw MPEG recognition, KML/KMZ → GPX and short AAC duration estimates. Preserve GPX waypoint and route heights and respect embedded WKT coordinate systems.
+- Handle 5.1 Opus audio, disclose stereo mixes and block invalid audio extraction after GIF steps. Reject a lost audio track or a severely shortened video before publication.
+- Keep underscore-prefixed outputs and check for source changes during conversion. Add opt-in [format matrices and public sample checks](docs/audits/2026-12-22-formats.md).
+
 - Exclude matching files from quality estimates when **Skip files already in target format** is enabled, and explain when custom quality will be skipped.
 - Compare estimated output size with the original size, including when a conversion may make the file larger. Audio batch estimates identify their total and exclude skipped inputs.
 - Show **Estimate Again…** when a sampled estimate needs refreshing, report the current sample scene, and bring the result and its button into view without a layout animation.

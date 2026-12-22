@@ -8,6 +8,8 @@ struct InterfaceSmoke {
         _ = NSApplication.shared
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
         let report = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        let catalog = Dictionary(uniqueKeysWithValues: FormatCatalog.groups.map { ($0.id, $0.formats) })
+        precondition(report["formats"] as? [String: [String]] == catalog)
         let inspected = report["files"] as! [[String: Any]]
         precondition(inspected.count == 6 && inspected.allSatisfy { $0["error"] is NSNull })
         let domain = "ultraconvert-interface-tests-" + UUID().uuidString
@@ -163,6 +165,38 @@ struct InterfaceSmoke {
         let audioSelector = app.selectors["audio"]!; audioSelector.select(audioSelector.itemArray.first { $0.representedObject as? String == "mp3" }!); app.formatChanged(audioSelector)
         precondition(app.rejectedPreset == nil && app.phase == .ready && app.start.isEnabled && app.formatExplanations["audio"]?.stringValue.contains("MP3") == true)
 
+        // A fully skipped selection cannot start via the button, Return or menu.
+        var jpeg = image
+        jpeg["format"] = "jpg"
+        app.infos = [jpeg]
+        app.presetFormat = "jpeg"
+        app.buildSelectors()
+        app.showingPlan = false
+        let jpegPath = jpeg["path"] as! String
+        app.updateOutcome(["path": jpegPath, "target": "jpeg", "success": true, "output": "/tmp/result.jpeg"])
+        let previous = app.tableView(app.fileTable, viewFor: nil, row: 0) as! QueueCell
+        precondition(previous.detail.stringValue.contains("Converted"))
+        app.skipSame.state = .on
+        app.skipOptionChanged()
+        precondition(!app.start.isEnabled && app.readyCount == 0 && !app.validateMenuItem(blockedHere))
+        precondition(app.status.stringValue.contains("Batch options"))
+        let cell = app.tableView(app.fileTable, viewFor: nil, row: 0) as! QueueCell
+        precondition(cell.detail.stringValue.contains("Will skip"))
+        precondition(app.outputBySource[jpegPath]?.lastPathComponent == "result.jpeg")
+        app.resetOutcomes()
+        app.convertFiles()
+        precondition(!app.busy && app.process == nil)
+        app.infos = [jpeg, audioForPreset]
+        app.presetFormat = nil
+        app.draftTargets = ["image": "jpeg", "audio": "mp3"]
+        app.buildSelectors()
+        precondition(app.start.isEnabled && app.start.title == "Convert 1 File")
+        precondition(app.status.stringValue.contains("1 will be skipped"))
+        app.skipSame.state = .off
+        app.skipOptionChanged()
+        precondition(app.start.isEnabled && app.start.title == "Convert 2 Files")
+        app.draftTargets = [:]
+
         // Unsupported items must remain inspectable without enabling conversion.
         app.infos = [["path": "/tmp/unknown.bin", "name": "unknown.bin", "error": "Unsupported"]]
         app.files = ["/tmp/unknown.bin"]
@@ -203,6 +237,7 @@ struct InterfaceSmoke {
         }
         app.files = app.infos.compactMap { $0["path"] as? String }
         app.buildSelectors()
+        app.showingPlan = false
         app.phase = .converting
         let reloads = app.queueReloadCount
         var events = Data()

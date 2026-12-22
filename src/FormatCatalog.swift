@@ -17,8 +17,19 @@ enum FormatCatalog {
         .init(id: "config", title: "Structured data", symbol: "curlybraces", formats: ["json", "yaml", "yml", "plist", "toml"])
     ]
     static let all = Set(groups.flatMap(\.formats))
+    private static let aliases = ["jpeg": "jpg", "yml": "yaml", "mpeg": "mpg"]
+    static func sameFormat(_ source: String, _ target: String) -> Bool {
+        (aliases[source] ?? source) == (aliases[target] ?? target)
+    }
+    static let audioFormats = Set(groups.first { $0.id == "audio" }!.formats)
+
+    static func targets(after format: String, hasAudio: Bool) -> Set<String> {
+        guard let group = groups.first(where: { $0.formats.contains(format) }) else { return [] }
+        let targets = Set(group.formats)
+        return group.id == "video" && format != "gif" && hasAudio ? targets.union(audioFormats) : targets
+    }
     static func outputExtension(_ format: String) -> String { format == "alac" ? "m4a" : format }
-    static func advice(_ format: String) -> String {
+    static func advice(_ format: String, surround: Bool = false) -> String {
         let detail: String
         switch format {
         case "mp3": detail = "Widely compatible audio. Smaller files with some quality loss."
@@ -53,7 +64,8 @@ enum FormatCatalog {
         case "json", "yaml", "yml", "plist", "toml": detail = "Structured data. Values must be representable in the target format; comments and formatting can change."
         default: return "Choose a compatible format for the app that will open your result."
         }
-        return (format == "alac" ? "ALAC (.m4a)" : format.uppercased()) + " · " + detail
+        let stereo = surround && ["mp3", "wma", "wmv", "mpg", "mpeg", "vob", "3gp"].contains(format)
+        return (format == "alac" ? "ALAC (.m4a)" : format.uppercased()) + " · " + detail + (stereo ? " Surround audio will be mixed to stereo." : "")
     }
     static func menu(target: AnyObject, action: Selector) -> NSMenu {
         let menu = NSMenu(title: "Convert Here to")

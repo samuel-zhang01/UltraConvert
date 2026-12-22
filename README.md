@@ -84,7 +84,7 @@ Manual conversion keeps originals and existing outputs. Name collisions get numb
 
 **Quality and size:** for a supported lossy output, turn on **Custom quality** below its format picker. Drag toward **Smaller** or **Higher quality**; each image/audio/video group has its own setting. Leave it off to use the established encoder defaults. Audio shows a size estimate from duration and target bitrate; actual size varies. For one video, **Estimate Size…** encodes short temporary samples at the chosen quality and shows a rough size. Re-estimate after moving the slider. Image size depends on content and has no numeric estimate. A setting of 100 can still be lossy and cannot restore missing source detail. Custom media profiles use 48 kHz audio. Lossless outputs keep their standard profile. **Skip files already in target format** takes priority and skips re-encoding, including custom quality.
 
-**Coming in the next release:** estimates exclude skipped files, compare the expected size with the original, and show when an estimate needs refreshing. Sampling displays its current scene and keeps the result and **Estimate Again…** button visible. These changes are on `main`; the current download remains 1.9.2.
+**On `main` for the next release** — The queue marks matching files **Will skip**. The Convert button and size estimates count only files that will run. If the whole queue matches, choose another format or open **Batch options** and turn off **Skip files already in target format**. To see a fresh video estimate after moving the slider, click **Estimate Again…**. The current download remains 1.9.2.
 
 **Save-location reminder:** the bottom bar always shows where the next batch will save. Click **Save location…** to jump to its controls, including in a compact window.
 
@@ -168,7 +168,7 @@ Full Disk Access and Accessibility are not setup requirements. Use native picker
 | Geospatial | geojson, gpkg, shp, kml, kmz, gpx, gml, wkt |
 | Structured data | json, yaml, yml, plist, toml |
 
-Conversions stay within compatible categories; video can also become audio. All formats passed representative round trips. Complex layouts, every codec and metadata are not guaranteed; see [preservation limits](docs/USAGE.md#preservation-limits). DRM-protected ebooks are unsupported; TeX is parsed without execution.
+Choose an output in the same category, or extract audio from a video with a soundtrack. GIF has no soundtrack. All 62 format names have representative round-trip tests. See the [public sample tests and local performance review](docs/audits/2026-12-22-formats.md) and [preservation limits](docs/USAGE.md#preservation-limits) for codec, layout and metadata restrictions. UltraConvert parses TeX without executing it and cannot convert DRM-protected ebooks.
 
 Engines: FFmpeg/FFprobe, ImageMagick, GDAL/OGR, Pandoc, Calibre, Monkey’s Audio and pinned Python parsers. Public packages install them separately with their upstream licences. A full engine-bundled development app/DMG remains unpublished pending distribution review.
 
@@ -232,7 +232,7 @@ The real **Homebrew 1.8.3 → 1.9.0 upgrade** also passed on this Mac: runtime-f
 
 **Current release process:** tests and signing run directly on the maintainer’s Mac. Project GitHub Actions workflows are disabled; GitHub hosts the code and release downloads. The retained workflows below are optional. [1.9.2 verification](evidence/releases/1.9.2.json) records the direct tests, signed downloads, actual Homebrew upgrade and native UI checks.
 
-CI checks native compilation, format round trips, edge cases, malicious input, installer rollback and static/dependency security. Matching version tags automatically create the signed and notarized release, verify public downloads, run inline Homebrew style and online recipe audits, and verify the exact published tap before publishing the signed update feed. Signing runs on the maintainer’s Mac, which must be awake with its Keychain accessible; all project-defined jobs use the registered maintainer Mac with no hosted fallback. GitHub’s free managed dependency checks are separate; see [local CI](docs/local-ci.md). Public pull requests do not trigger automatic jobs; external changes need review in a disposable environment before merging. Signing and notarization establish artifact status, not functional perfection. Original code/artwork are MIT licensed; upstream snapshots retain their licences.
+The [local checks](docs/local-ci.md) cover native compilation, format conversion, unsafe inputs and installer recovery. The [optional format tests](docs/audits/2026-12-22-formats.md#reproduce-locally) exercise 942 conversion routes and verify public sample files against recorded checksums. Project workflows have no GitHub-hosted fallback. GitHub’s managed dependency checks are separate.
 
 ## Licence and upstream source
 

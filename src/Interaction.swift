@@ -8,30 +8,33 @@ enum InterfaceMotion {
     static func duration(reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, running: Bool = NSApp.isRunning) -> TimeInterval {
         !reduceMotion && running ? standardDuration : 0
     }
-    static func layout(_ view: NSView, reduceMotion: Bool? = nil, changes: () -> Void) {
-        view.layoutSubtreeIfNeeded()
+    static func layout(_ view: NSView, changes: () -> Void) {
+        // Settle the stack in one pass. Only the newly disclosed content fades.
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = view.window?.isVisible == true && !view.isHiddenOrHasHiddenAncestor ? duration(reduceMotion: reduceMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) : 0
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            context.allowsImplicitAnimation = context.duration > 0
-            changes(); view.layoutSubtreeIfNeeded()
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            changes()
+            view.layoutSubtreeIfNeeded()
         }
     }
+    static let revealKey = "UltraConvert.reveal"
     static func reveal(_ view: NSView, reduceMotion: Bool? = nil) {
-        // Cancel only a previous opacity transition, preserving unrelated native
-        // control animations. Repeated topic clicks always reveal the newest view.
-        view.layer?.removeAnimation(forKey: "opacity")
-        let seconds = view.window?.isVisible == true && !view.isHiddenOrHasHiddenAncestor ? duration(reduceMotion: reduceMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) : 0
-        guard seconds > 0 else {
-            NSAnimationContext.runAnimationGroup { context in context.duration = 0; view.animator().alphaValue = 1 }
-            view.alphaValue = 1; return
+        if view.alphaValue != 1 { view.alphaValue = 1 }
+        let seconds = duration(reduceMotion: reduceMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        guard seconds > 0, view.window?.isVisible == true, !view.isHiddenOrHasHiddenAncestor else {
+            view.layer?.removeAnimation(forKey: revealKey)
+            return
         }
         view.wantsLayer = true
-        view.alphaValue = 0.88
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = seconds; context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            view.animator().alphaValue = 1
-        }
+        // Leave the model at its final opacity. Rapid clicks update content
+        // immediately without replaying the fade or touching native animations.
+        guard let layer = view.layer, layer.animation(forKey: revealKey) == nil else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = layer.opacity * 0.84
+        fade.toValue = layer.opacity
+        fade.duration = seconds
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: revealKey)
     }
     static func present(_ window: NSWindow) {
         let wasVisible = window.isVisible
@@ -42,7 +45,12 @@ enum InterfaceMotion {
         let clip = scroll.contentView
         let seconds = scroll.window?.isVisible == true && !scroll.isHiddenOrHasHiddenAncestor ? duration(reduceMotion: reduceMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) : 0
         guard seconds > 0 else { snapScroll(scroll, to: point); return }
+        let point = clip.constrainBoundsRect(NSRect(origin: point, size: clip.bounds.size)).origin
         clip.wantsLayer = true
+        let position = clip.layer?.presentation()?.bounds.origin
+        if let position, clip.layer?.animationKeys()?.contains(where: { $0.lowercased().contains("bounds") }) == true {
+            snapScroll(scroll, to: position)
+        }
         cancelBoundsAnimation(clip)
         NSAnimationContext.runAnimationGroup { context in
             context.duration = seconds; context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -55,6 +63,7 @@ enum InterfaceMotion {
     }
     static func snapScroll(_ scroll: NSScrollView, to point: NSPoint) {
         let clip = scroll.contentView
+        let point = clip.constrainBoundsRect(NSRect(origin: point, size: clip.bounds.size)).origin
         cancelBoundsAnimation(clip)
         // A zero-duration update of the same native animator property cancels
         // its preceding transition even before the layer transaction commits.

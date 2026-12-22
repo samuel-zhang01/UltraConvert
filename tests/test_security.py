@@ -144,6 +144,44 @@ class SecurityTests(unittest.TestCase):
         result = convert.convert_one(info, "yaml", self.work, 0)
         self.assertIn("changed after recognition", result["error"])
 
+    def test_change_during_conversion_blocks_publication(self):
+        source = self.work / "live.json"
+        source.write_text('{"version":1}')
+        info = convert.inspect(source)
+        encode = structured.convert
+
+        def change_during_encode(*args):
+            encode(*args)
+            source.write_text('{"version":200}')
+
+        with patch.object(structured, "convert", side_effect=change_during_encode):
+            result = convert.convert_one(info, "yaml", self.work, 0, here=True)
+        self.assertIn("changed during conversion", result["error"])
+        self.assertEqual(list(self.work.iterdir()), [source])
+
+    def test_headers_and_verified_config_read_once(self):
+        source = self.work / "value.json"
+        source.write_text('{"key":"ok"}')
+        with patch.object(structured, "load", wraps=structured.load) as load:
+            self.assertEqual(convert.inspect(source)["format"], "json")
+            self.assertEqual(load.call_count, 1)
+        for suffix in ("docx", "epub", "odt", "mobi", "azw3", "rtf"):
+            fake = source.with_suffix("." + suffix)
+            fake.write_text("plain text")
+            self.assertIsNotNone(convert.inspect(fake)["error"])
+        source.write_bytes((ROOT / "examples/Colour.png").read_bytes())
+        self.assertEqual(convert.inspect(source)["format"], "png")
+        source.write_bytes((ROOT / "examples/Tone.wav").read_bytes())
+        self.assertEqual(convert.inspect(source)["format"], "wav")
+
+    def test_geopackage_headers_reject_unrelated_sqlite(self):
+        source = self.work / "geo.gpkg"
+        for app_id in (b"GPKG", b"GP10", b"GP11", b"NONE"):
+            source.write_bytes(b"SQLite format 3\0".ljust(68, b"\0") + app_id)
+            info = convert.inspect(source)
+            self.assertEqual(info["format"], "gpkg" if app_id != b"NONE" else "")
+        self.assertIsNotNone(info["error"])
+
     def test_document_cannot_read_outside_folder(self):
         docs = self.work / "docs"
         docs.mkdir()

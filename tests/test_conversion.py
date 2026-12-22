@@ -2,6 +2,7 @@
 """Exercise each requested format in both directions using real installed engines."""
 
 import argparse
+import datetime
 import hashlib
 import json
 import plistlib
@@ -20,13 +21,95 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def make_inputs(fixtures):
+    inputs = {}
+    inputs["config"] = fixtures / "sample.json"
+    inputs["config"].write_text(
+        json.dumps(
+            {
+                "label": "conversion ✓",
+                "count": 7,
+                "ratio": 2.5,
+                "enabled": True,
+                "list": ["a", "b"],
+                "nested": {"key": "value"},
+            }
+        )
+    )
+    inputs["document"] = fixtures / "sample.md"
+    inputs["document"].write_text(
+        "# Conversion test\n\nRetain this distinctive sentence.\n\n- One\n- Two\n"
+    )
+    inputs["geo"] = fixtures / "point.geojson"
+    inputs["geo"].write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"name": "London", "value": 7},
+                        "geometry": {"type": "Point", "coordinates": [-0.12, 51.5]},
+                    }
+                ],
+            }
+        )
+    )
+    inputs["image"] = fixtures / "sample.png"
+    convert.run(["magick", "-size", "128x96", "gradient:navy-cyan", inputs["image"]])
+    inputs["audio"] = fixtures / "sample.wav"
+    convert.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            inputs["audio"],
+        ]
+    )
+    inputs["video"] = fixtures / "sample.mp4"
+    convert.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=128x96:rate=25:duration=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1",
+            "-c:v",
+            "libx264",
+            "-c:a",
+            "aac",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-shortest",
+            inputs["video"],
+        ]
+    )
+    return inputs
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", nargs="*", choices=list(convert.FORMATS))
     args = parser.parse_args()
     categories = args.only or list(convert.FORMATS)
     evidence = {
-        "date": "2026-10-06",
+        "date": datetime.datetime.now().astimezone().isoformat(),
         "method": "Generate real fixtures, write every target, detect output, convert back with installed engines; hash originals before/after.",
         "formats": [],
         "checks": [],
@@ -38,84 +121,7 @@ def main():
         fixtures.mkdir()
         out = work / "output"
         out.mkdir()
-        inputs = {}
-        inputs["config"] = fixtures / "sample.json"
-        inputs["config"].write_text(
-            json.dumps(
-                {
-                    "label": "conversion ✓",
-                    "count": 7,
-                    "ratio": 2.5,
-                    "enabled": True,
-                    "list": ["a", "b"],
-                    "nested": {"key": "value"},
-                }
-            )
-        )
-        inputs["document"] = fixtures / "sample.md"
-        inputs["document"].write_text(
-            "# Conversion test\n\nRetain this distinctive sentence.\n\n- One\n- Two\n"
-        )
-        inputs["geo"] = fixtures / "point.geojson"
-        inputs["geo"].write_text(
-            json.dumps(
-                {
-                    "type": "FeatureCollection",
-                    "features": [
-                        {
-                            "type": "Feature",
-                            "properties": {"name": "London", "value": 7},
-                            "geometry": {"type": "Point", "coordinates": [-0.12, 51.5]},
-                        }
-                    ],
-                }
-            )
-        )
-        inputs["image"] = fixtures / "sample.png"
-        convert.run(["magick", "-size", "128x96", "gradient:navy-cyan", inputs["image"]])
-        inputs["audio"] = fixtures / "sample.wav"
-        convert.run(
-            [
-                "ffmpeg",
-                "-v",
-                "error",
-                "-f",
-                "lavfi",
-                "-i",
-                "sine=frequency=440:duration=1",
-                "-ar",
-                "48000",
-                "-ac",
-                "2",
-                inputs["audio"],
-            ]
-        )
-        inputs["video"] = fixtures / "sample.mp4"
-        convert.run(
-            [
-                "ffmpeg",
-                "-v",
-                "error",
-                "-f",
-                "lavfi",
-                "-i",
-                "testsrc2=size=128x96:rate=25:duration=1",
-                "-f",
-                "lavfi",
-                "-i",
-                "sine=frequency=440:duration=1",
-                "-c:v",
-                "libx264",
-                "-c:a",
-                "aac",
-                "-ar",
-                "48000",
-                "-ac",
-                "2",
-                "-shortest",
-                inputs["video"],
-            ]
-        )
+        inputs = make_inputs(fixtures)
         original_hashes = {str(p): sha(p) for p in inputs.values()}
         index = 0
         for category in categories:
@@ -168,9 +174,10 @@ def main():
                             returned = json.loads(
                                 next(Path(back["output"]).glob("*.geojson")).read_text()
                             )
-                            if not returned.get("features"):
+                            coordinates = returned["features"][0]["geometry"]["coordinates"]
+                            if len(returned["features"]) != 1 or coordinates[:2] != [-0.12, 51.5]:
                                 record["read"] = False
-                                record["error"] = "GIS features lost"
+                                record["error"] = "GIS point or coordinates changed"
                 evidence["formats"].append(record)
                 ok = record["write"] and record["read"]
                 print(

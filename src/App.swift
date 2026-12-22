@@ -53,6 +53,9 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     var queueReloadCount = 0
     var presetFormat: String?
     var rejectedPreset: String?
+    var readyCount = 0
+    var showingPlan = false
+    var canConvert: Bool { !busy && readyCount > 0 && !selectors.isEmpty && rejectedPreset == nil }
     var phase = BatchPhase.empty { didSet { refreshPresentation() } }
     var selectors: [String: NSPopUpButton] = [:]
     var formatExplanations: [String: NSTextField] = [:]
@@ -291,8 +294,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         refreshDestination()
     }
 
-    @objc func convertHere() { guard !busy else { return }; here = true; refreshDestination(); convertFiles() }
-    @objc func convertToFolder() { guard !busy else { return }; if chooseFolder() { convertFiles() } }
+    @objc func convertHere() { guard canConvert else { return }; here = true; refreshDestination(); convertFiles() }
+    @objc func convertToFolder() { guard canConvert else { return }; if chooseFolder() { convertFiles() } }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(checkForUpdates) { return updater.canCheck }
@@ -306,7 +309,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         if let enabled = contextActionEnabled(menuItem.action) { return enabled }
         if menuItem.action == #selector(pickFiles) || menuItem.action == #selector(checkSetup) { return !busy }
         if menuItem.action == #selector(clearFiles) { return !busy && !files.isEmpty }
-        if menuItem.action == #selector(convertHere) || menuItem.action == #selector(convertToFolder) { return !busy && !selectors.isEmpty && rejectedPreset == nil }
+        if menuItem.action == #selector(convertHere) || menuItem.action == #selector(convertToFolder) { return canConvert }
         if menuItem.action == #selector(showResults) { return !publishedURLs.isEmpty }
         if menuItem.action == #selector(showReport) { return !reportURLs.isEmpty }
         if menuItem.action == #selector(retryFailed) { return !busy && !failedPaths.isEmpty }
@@ -403,7 +406,6 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         if !value { progress.stopAnimation(nil); progress.isIndeterminate = false }
         choose.isEnabled = !value
         destination.isEnabled = !value
-        start.isEnabled = !value && !selectors.isEmpty && rejectedPreset == nil
         cancel.isEnabled = value
         for control in selectors.values { control.isEnabled = !value }
         for control in qualityControls.values { control.setEnabled(!value) }
@@ -485,7 +487,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         resetOutcomes()
         let selectedPaths = Set(selected)
         fileIcons = fileIcons.filter { selectedPaths.contains($0.key) }
-        infos = []; selectors.removeAll()
+        infos = []; readyCount = 0; selectors.removeAll()
         formats.arrangedSubviews.forEach { formats.removeArrangedSubview($0); $0.removeFromSuperview() }
         resultURL = nil; resultURLs = []; lastSummary = ""
         reportURLs = []; publishedURLs = []; resultsHere = false
@@ -496,7 +498,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         setBusy(true)
         phase = .inspecting
         refreshQueue()
-        status.stringValue = "Recognising \(selected.count) file(s)…"
+        status.stringValue = "Recognising \(selected.count) \(selected.count == 1 ? "file" : "files")…"
         progress.isIndeterminate = true; progress.startAnimation(nil)
         reveal.isHidden = true
         launch(["--inspect", "--jobs", String(jobs.indexOfSelectedItem + 1), "--"] + files) { code, output, error in
@@ -544,14 +546,15 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             popup.addItems(withTitles: common.map { $0 == "alac" ? "ALAC (lossless .m4a)" : $0.uppercased() })
             for (index, format) in common.enumerated() { popup.item(at: index)?.representedObject = format }
             let remembered = preferences.dictionary(forKey: "formats") as? [String: String] ?? [:]
-            let preferred = presetFormat.flatMap { common.contains($0) ? $0 : nil } ?? draftTargets[key] ?? remembered[key] ?? defaults[key]
+            let preferred = [presetFormat, draftTargets[key], remembered[key], defaults[key]]
+                .compactMap { $0 }.first { common.contains($0) }
             if let preferred, let index = common.firstIndex(of: preferred) { popup.selectItem(at: index) }
             popup.target = self; popup.action = #selector(formatChanged(_:))
             popup.setAccessibilityLabel("\(names[key]!) output format")
             let heading = NSStackView(views: [image, label]); heading.spacing = 8
             let row = NSStackView(views: [heading, popup])
             row.orientation = .vertical; row.alignment = .leading; row.spacing = 4
-            let advice = uiLabel(FormatCatalog.advice(popup.selectedItem?.representedObject as? String ?? ""), size: 13, color: .labelColor)
+            let advice = uiLabel(FormatCatalog.advice(popup.selectedItem?.representedObject as? String ?? "", surround: items.contains { ($0["channels"] as? Int ?? 0) > 2 }), size: 13, color: .labelColor)
             advice.isSelectable = true; advice.setAccessibilityLabel("Format advice for " + names[key]!)
             row.addArrangedSubview(advice); advice.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true; formatExplanations[key] = advice
             if ["audio", "video", "image"].contains(key) {
@@ -569,25 +572,17 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
         crs.isHidden = groups["geo"] == nil; crsLabel.isHidden = crs.isHidden
         formatReviewHint.stringValue = selectors.count > 1 ? "\(selectors.count) file types · scroll this panel to review every format and quality setting." : "Formats are detected from file contents where possible."
-        let failed = infos.filter { $0["error"] is String }.count
-        status.stringValue = failed == 0 ? "Ready to convert \(infos.count) \(infos.count == 1 ? "file" : "files")." : "\(infos.count - failed) ready · \(failed) unsupported. Review the file queue."
-        if let presetFormat {
-            let matched = selectors.values.contains { $0.selectedItem?.representedObject as? String == presetFormat }
-            status.stringValue += matched ? " \(presetFormat.uppercased()) selected; review before converting." : " \(presetFormat.uppercased()) is unavailable for this selection. Choose a compatible format."
-            self.presetFormat = nil
-        }
+        refreshPlan()
+        if let presetFormat, canConvert { status.stringValue += " \(presetFormat.uppercased()) selected." }
+        presetFormat = nil
         summary.stringValue = "Right-click a file to reveal its original, copy its name or remove it from the queue. Originals and existing outputs are kept."
-        if let rejectedPreset {
-            status.stringValue = "\(rejectedPreset.uppercased()) does not suit every selected file. Choose compatible formats below to review a mixed batch. Nothing has been converted."
-        }
-        start.isEnabled = !selectors.isEmpty && rejectedPreset == nil
         refreshDestination()
-        phase = selectors.isEmpty || failed > 0 || rejectedPreset != nil ? .attention : .ready
         refreshQueue()
+        InterfaceMotion.reveal(formats)
     }
 
     @objc func convertFiles() {
-        guard !busy && !selectors.isEmpty && rejectedPreset == nil else { return }
+        guard canConvert else { return }
         resultURL = nil; resultURLs = []; lastSummary = ""
         reportURLs = []; publishedURLs = []; resultsHere = false
         reveal.isHidden = true; reportButton.isHidden = true
@@ -600,6 +595,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         catch { status.stringValue = error.localizedDescription; return }
         setBusy(true)
         resetOutcomes()
+        showingPlan = false
         phase = .converting
         fileTable.reloadData()
         progress.doubleValue = 0

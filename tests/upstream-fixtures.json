@@ -1,0 +1,374 @@
+[
+  {
+    "name": "01c56b0dc1.ts",
+    "url": "https://samples.ffmpeg.org/ts/01c56b0dc1.ts",
+    "sha256": "f8b00ca875f1ca4c2c12d2e83f58c54217c9276f7f8a573ecf73ef91b5631c39"
+  },
+  {
+    "name": "320x240.ogv",
+    "url": "https://samples.ffmpeg.org/V-codecs/Theora/theora_testsuite/320x240.ogv",
+    "sha256": "13d0b91057190d56e59a2bf5676d7153a42c6354a7091b192bf25b527f86ebfe"
+  },
+  {
+    "name": "Pillow/animated_hopper.gif",
+    "url": "https://raw.githubusercontent.com/python-pillow/Pillow/ddacb504eb4e1370cc0c66deb713c4d43038be47/docs/handbook/animated_hopper.gif",
+    "sha256": "f7dbf233b06686d99dd2387579692892a2c297a744cb9e9cae94b99d0f6c1750"
+  },
+  {
+    "name": "Pillow/hopper.avif",
+    "url": "https://raw.githubusercontent.com/python-pillow/Pillow/ddacb504eb4e1370cc0c66deb713c4d43038be47/Tests/images/avif/hopper.avif",
+    "sha256": "d4327b7ab11ed8f11d86978258fc04e5505bcfe511ca2c4efa4838c85d226fd2"
+  },
+  {
+    "name": "Pillow/hopper.bmp",
+    "url": "https://raw.githubusercontent.com/python-pillow/Pillow/ddacb504eb4e1370cc0c66deb713c4d43038be47/Tests/images/hopper.bmp",
+    "sha256": "f1a94f3add0a2e54365dc94b51da099bd0de8289b955fc8304a8627b7b0d6aea"
+  },
+  {
+    "name": "Pillow/hopper.ico",
+    "url": "https://raw.githubusercontent.com/python-pillow/Pillow/ddacb504eb4e1370cc0c66deb713c4d43038be47/Tests/images/hopper.ico",
+    "sha256": "0d13acbe6f58e6b4359b8c037dd1d890701b07581585f7c40cbd6389b949b333"
+  },
+  {
+    "name": "Pillow/hopper.jpg",
+    "url": "https://raw.githubusercontent.com/python-pillow/Pillow/ddacb504eb4e1370cc0c66deb713c4d43038be47/Tests/images/hopper.jpg",
+    "sha256": "ffe89a0ab0e94114e10777e7313d7fa83d634e34ebc2ea7479085cffa504c920"
+  },
+  {
+    "name": "Pillow/hopper.png",
+    "url": "https://raw.githubusercontent.com/python-pillow/Pillow/ddacb504eb4e1370cc0c66deb713c4d43038be47/Tests/images/hopper.png",
+    "sha256": "dbdcb9a9f8ec2c54ff99e99636059bbd57194ed84e2cca5e53853aef293faf42"
+  },
+  {
+    "name": "Pillow/hopper.webp",
+    "url": "https://raw.githubusercontent.com/python-pillow/Pillow/ddacb504eb4e1370cc0c66deb713c4d43038be47/Tests/images/hopper.webp",
+    "sha256": "3ad1cd060bff97c8090ca68efe9e25724e830bf5383397ffe7f448d5b825c6ad"
+  },
+  {
+    "name": "Pillow/multipage.tiff",
+    "url": "https://raw.githubusercontent.com/python-pillow/Pillow/ddacb504eb4e1370cc0c66deb713c4d43038be47/Tests/images/multipage.tiff",
+    "sha256": "e6ea0b435d075d8c1381db743a9be2603a9419afccbb23cc0a4fd42c29169d51"
+  },
+  {
+    "name": "Pillow/pillow2.icns",
+    "url": "https://raw.githubusercontent.com/python-pillow/Pillow/ddacb504eb4e1370cc0c66deb713c4d43038be47/Tests/images/pillow2.icns",
+    "sha256": "0da8b3b6f0dd348d07ad874a92dab3aa1399455cbcb2260cf9d6c9eb1ca84ce2"
+  },
+  {
+    "name": "TITLE01-ANGLE1.VOB",
+    "url": "https://samples.ffmpeg.org/MPEG2/TITLE01-ANGLE1.VOB",
+    "sha256": "3f295626ebcb8f4175f15270d7bcf937f7ef2dd4f4b57d088a0cd5e6177a34f7"
+  },
+  {
+    "name": "alice.azw3",
+    "url": "https://www.gutenberg.org/cache/epub/11/pg11-images-kf8.mobi",
+    "sha256": "db91b58616a5bd224b622fca5778098a80a8485161a64b81c703247491057fcd"
+  },
+  {
+    "name": "cpython/boolean.toml",
+    "url": "https://raw.githubusercontent.com/python/cpython/8a0b9914d495f4e95ccf449d6abbc2a5c9727531/Lib/test/test_tomllib/data/valid/boolean.toml",
+    "sha256": "247f35b53d700274c389ac91d9ee1eccd5d3ddccd72b73cea2611f58dbd0cc1e"
+  },
+  {
+    "name": "cpython/factorySettings.plist",
+    "url": "https://raw.githubusercontent.com/python/cpython/8a0b9914d495f4e95ccf449d6abbc2a5c9727531/Mac/PythonLauncher/factorySettings.plist",
+    "sha256": "eb0d2f7eb5293d2133ba643e8b2a28a1af8dc79662e9165276e4cf81941de605"
+  },
+  {
+    "name": "eof.mpeg",
+    "url": "https://samples.ffmpeg.org/MPEG-VOB/eof.mpeg",
+    "sha256": "6be6ac398c2005d1e2a4b9abfca4a9ac3e8c0718d82098baa3becf7567e56327"
+  },
+  {
+    "name": "file-type/fixture-mjpeg.mov",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture-mjpeg.mov",
+    "sha256": "88f9943c8712e72666c7fd2ed526719b10d351b4c9ef0c815ca632d4e81b1ba2"
+  },
+  {
+    "name": "file-type/fixture-monkeysaudio.ape",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture-monkeysaudio.ape",
+    "sha256": "ffe668e92c5038211a22991f80af21d902152bd750e3321c5ce62eab1588180d"
+  },
+  {
+    "name": "file-type/fixture-raw.mts",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture-raw.mts",
+    "sha256": "d0416be78fb90201efc489d617ad2b88440161fb984d19ea2db1d6dcf278862f"
+  },
+  {
+    "name": "file-type/fixture.3gp",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.3gp",
+    "sha256": "aace8172a2c9918ecbd0172e4d0574cb804106e27a5cd614d5a1df8f604f5420"
+  },
+  {
+    "name": "file-type/fixture.avi",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.avi",
+    "sha256": "04276f3242c55faca30ca10b7f33b4aee0fa2f1121a2c17dfa28158f6a7908ad"
+  },
+  {
+    "name": "file-type/fixture.flac",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.flac",
+    "sha256": "131e78614ae7d9f1d109a3876c25026805582aedeb4c3995bef6110e0bd868ac"
+  },
+  {
+    "name": "file-type/fixture.m4v",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.m4v",
+    "sha256": "654ecbef52635b3b66ddb86c35571b95f9fe2e2155f1adf6ead30ab51c7d1a64"
+  },
+  {
+    "name": "file-type/fixture.mkv",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.mkv",
+    "sha256": "d53cc5e4a1caca28eea5916af105617c843bedc92ec45e97978d8102f211874c"
+  },
+  {
+    "name": "file-type/fixture.mp3",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.mp3",
+    "sha256": "8f3e228fd2ade0639eebdb9a39c32eac7902150b7673293acaccf4ddaee6bf6e"
+  },
+  {
+    "name": "file-type/fixture.mxf",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.mxf",
+    "sha256": "a674e8b412e0dcd554ce64acc2bbc5b331d136f536ef8336be8ea5a266e6951b"
+  },
+  {
+    "name": "file-type/fixture.ps.mpg",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.ps.mpg",
+    "sha256": "bc9ff434bbc787d362437e4470d7bd7f9ff2a70ac6a98497eef6fe66c7f09059"
+  },
+  {
+    "name": "file-type/fixture.wav",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.wav",
+    "sha256": "52f05b170acc108c1e9def95935d1aa339d5d831e1ec49258d0f60f77bfa601b"
+  },
+  {
+    "name": "file-type/fixture.webm",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.webm",
+    "sha256": "49f5dafa284d349f5c6fbf86abce0fc12691f74aecca826c63232c80c25d3747"
+  },
+  {
+    "name": "file-type/fixture.wv",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture.wv",
+    "sha256": "f16649fa21fcb342aebe5f3e14ca606aedf6e91518508d70c535be3772176934"
+  },
+  {
+    "name": "file-type/fixture2.3gp",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture2.3gp",
+    "sha256": "fc0a408fbbf1db6ec9431dc4c42f36f6275b132901e6a3389ac1615d74f4999b"
+  },
+  {
+    "name": "file-type/fixture2.mpg",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/fixture/fixture2.mpg",
+    "sha256": "d8da5204477ef7684e4d62aa8929e5f2ac26980555c75f05d61657972074d72e"
+  },
+  {
+    "name": "file-type/package.json",
+    "url": "https://raw.githubusercontent.com/sindresorhus/file-type/5c400da13d4c03aefa9604f6fccefbd1da6dc689/package.json",
+    "sha256": "f1af408bdc0245939f18ac80fd949c3f6225d7c13970b258912aeff1f58fd3e6"
+  },
+  {
+    "name": "gdal/1.wkt",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/wkb_wkt/1.wkt",
+    "sha256": "447dc286cbe0644d739f152229b4f84735539847c90b04b1ff4b0a3759bd0a39"
+  },
+  {
+    "name": "gdal/config.yml",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/.github/ISSUE_TEMPLATE/config.yml",
+    "sha256": "e7434391a93e00be567bcbbc264177a7e121d181e50c6125a1581c5b4bbb2708"
+  },
+  {
+    "name": "gdal/expected_gml_gml32.gml",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/gml/expected_gml_gml32.gml",
+    "sha256": "6f4abafbc25f01cc7ef164eacb04be62adc40e44b7a1dbf19b903a0596aa660d"
+  },
+  {
+    "name": "gdal/grenada.geojson",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/geojson/grenada.geojson",
+    "sha256": "e1e2f3a5392bfffa21d9ef6bc1501f9b280ce943881a7b7dbdd1f5fc0cf40d91"
+  },
+  {
+    "name": "gdal/placemark.kml",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/kml/placemark.kml",
+    "sha256": "d9e31a7f80a01573622bb38538841b342a8770c52997e953c15bbede4f75e262"
+  },
+  {
+    "name": "gdal/point.geojson",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/geojson/point.geojson",
+    "sha256": "e3eecfa7a92afdd609e7c6476589ef3ada1591785c9d497f45d5818142fd2298"
+  },
+  {
+    "name": "gdal/poly-1-feature.gpkg",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/cpp/data/poly-1-feature.gpkg",
+    "sha256": "a934e09496b07478c5a3664c5b8de69ded58d80360bff7b2b056af810030a0d1"
+  },
+  {
+    "name": "gdal/poly.PRJ",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/poly.PRJ",
+    "sha256": "b537e9e594006d599c119909fc8aa906828b5e6a628e70f7986e89687d2abdba"
+  },
+  {
+    "name": "gdal/poly.dbf",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/poly.dbf",
+    "sha256": "dbca6244bc29a54b87a02c554e6d24b87984bf6bc06492c783b32a0e0938809d"
+  },
+  {
+    "name": "gdal/poly.shp",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/poly.shp",
+    "sha256": "0785601f2dfa49ab2c50c6c13806fb95ce9c4c58c0182273850e066799b1c344"
+  },
+  {
+    "name": "gdal/poly.shx",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/poly.shx",
+    "sha256": "ac735bd4487f979081d723ec6611861dc90aab3560d170963ac3c5a886594ea2"
+  },
+  {
+    "name": "gdal/test.gpx",
+    "url": "https://raw.githubusercontent.com/OSGeo/gdal/7df29af90c597954a589908fb2b5da9ac16eaaf2/autotest/ogr/data/gpx/test.gpx",
+    "sha256": "899e340a4cef8f025c025f9b268795660ea636834766565c7f1a0b7a5bf1bb43"
+  },
+  {
+    "name": "mutagen/alac.m4a",
+    "url": "https://raw.githubusercontent.com/quodlibet/mutagen/48b3463d0ed70ba2b797ac9cc83983066ecf076a/tests/data/alac.m4a",
+    "sha256": "3ebbe821b81d321b1f10d71af8ae9cd01f9b86b345914685639e35fba824aecc"
+  },
+  {
+    "name": "mutagen/mac-399.ape",
+    "url": "https://raw.githubusercontent.com/quodlibet/mutagen/48b3463d0ed70ba2b797ac9cc83983066ecf076a/tests/data/mac-399.ape",
+    "sha256": "81a7635f1ed19da80832cdcfc3bc68b5d5c840ebfe193ab626290b0de0b6c602"
+  },
+  {
+    "name": "mutagen/no-tags.m4a",
+    "url": "https://raw.githubusercontent.com/quodlibet/mutagen/48b3463d0ed70ba2b797ac9cc83983066ecf076a/tests/data/no-tags.m4a",
+    "sha256": "2222236a71f0873b83c278b6912e3966c62e38c865eb403e1a2eff628487f76c"
+  },
+  {
+    "name": "mutagen/silence-44-s.wv",
+    "url": "https://raw.githubusercontent.com/quodlibet/mutagen/48b3463d0ed70ba2b797ac9cc83983066ecf076a/tests/data/silence-44-s.wv",
+    "sha256": "e40898d80bc44dcbc3cebc723d53965c4d1a46f0aab02a6511b8d232a3dd6c37"
+  },
+  {
+    "name": "packetsize0.ogv",
+    "url": "https://samples.ffmpeg.org/ogg/packetsize0.ogv",
+    "sha256": "731ef7c67eae5abacc7ad94c7af141f56b8b30c127386114a65c47535a45e2c5",
+    "refusal": "less than half"
+  },
+  {
+    "name": "pandoc/README.md",
+    "url": "https://raw.githubusercontent.com/jgm/pandoc/23d5e6128193509f379251a84017c7511321096e/pandoc-cli/README.md",
+    "sha256": "6b8955688e4125503859bcd1c0e6f981f62fa599b08f7b6eec58effc39a809c4"
+  },
+  {
+    "name": "pandoc/bold.odt",
+    "url": "https://raw.githubusercontent.com/jgm/pandoc/23d5e6128193509f379251a84017c7511321096e/test/odt/odt/bold.odt",
+    "sha256": "32a4742013d890532b6460dfff4237d74991a7858a9460932042494a045dd2a1"
+  },
+  {
+    "name": "pandoc/defaults1.yaml",
+    "url": "https://raw.githubusercontent.com/jgm/pandoc/23d5e6128193509f379251a84017c7511321096e/test/command/defaults1.yaml",
+    "sha256": "07a89a60d6a3211ac8a04e0eb462e9d573a95265c365b80faf9a34a1610b2318"
+  },
+  {
+    "name": "pandoc/formatting.epub",
+    "url": "https://raw.githubusercontent.com/jgm/pandoc/23d5e6128193509f379251a84017c7511321096e/test/epub/formatting.epub",
+    "sha256": "491fc57ec384449a23c4f2abdcfe91be9ab2a07f50f466fb8d80775b89bf3965"
+  },
+  {
+    "name": "pandoc/formatting.rtf",
+    "url": "https://raw.githubusercontent.com/jgm/pandoc/23d5e6128193509f379251a84017c7511321096e/test/rtf/formatting.rtf",
+    "sha256": "abca13508e29e97fc13609e1143b2a705e3fc8b0a35ef0cf6196588339d6f14c"
+  },
+  {
+    "name": "pandoc/styles.html",
+    "url": "https://raw.githubusercontent.com/jgm/pandoc/23d5e6128193509f379251a84017c7511321096e/data/templates/styles.html",
+    "sha256": "ec9aa85242364502c061de38da66db4a9ca687623ad76fa018c885eb2087212d"
+  },
+  {
+    "name": "pandoc/sub-file-chapter-1.tex",
+    "url": "https://raw.githubusercontent.com/jgm/pandoc/23d5e6128193509f379251a84017c7511321096e/test/command/sub-file-chapter-1.tex",
+    "sha256": "c1c2815dd797e2eab4c7ca6a0f2d890b9954e0058f280c7256387cad23b2816d"
+  },
+  {
+    "name": "pandoc/unicode.docx",
+    "url": "https://raw.githubusercontent.com/jgm/pandoc/23d5e6128193509f379251a84017c7511321096e/test/docx/unicode.docx",
+    "sha256": "eb2372f3490b410b8eeaa96c2d0769efbaae82b26e3b43621e8cab84a8d53f98"
+  },
+  {
+    "name": "remux.m2ts",
+    "url": "https://samples.ffmpeg.org/ffmpeg-bugs/trac/ticket1398/ticket1398-tsmuxer-remux-working.m2ts",
+    "sha256": "cd95b9c9aa09f8fd2ed942e33976211ebf2c141fa2de7ff3d56d1b844a784234"
+  },
+  {
+    "name": "taglib/duplicate_id3v2.aiff",
+    "url": "https://raw.githubusercontent.com/taglib/taglib/02cc1ee2e8bf6cc5bd670a211400b8c09f8de998/tests/data/duplicate_id3v2.aiff",
+    "sha256": "7023e4d77719cc156f6bde554e47b9bea97caa0cff8b0ae59f177432e0c82068"
+  },
+  {
+    "name": "tika/testAAC.aac",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testAAC.aac",
+    "sha256": "b14fadd1cfcf8b9d086834623f0c35c575d9ed81c52af946cae4a8c42bd25aa3"
+  },
+  {
+    "name": "tika/testFLAC.flac",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testFLAC.flac",
+    "sha256": "26dd856f96ff30caa92c0dfb3a3b39a0ccb78e37dc2e31aa8153df183327a2c7"
+  },
+  {
+    "name": "tika/testFLV.flv",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-audiovideo-module/src/test/resources/test-documents/testFLV.flv",
+    "sha256": "2e6f43b5395b085ecdac4d6bcb17d2e35fa8958c2167dfedd2928cca1b30b924"
+  },
+  {
+    "name": "tika/testHEIF.heic",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-image-module/src/test/resources/test-documents/testHEIF.heic",
+    "sha256": "4e5f21ca074c4c981c0f9d94786263fc374dd8412a643355a01bed62fad43d80"
+  },
+  {
+    "name": "tika/testKMZ.kmz",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-zip-commons/src/test/resources/test-documents/testKMZ.kmz",
+    "sha256": "9c187cf902808f7df086702a3ed964de7aa018a5e7c01a3ddf0016186297c8b0"
+  },
+  {
+    "name": "tika/testMOBI.mobi",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testMOBI.mobi",
+    "sha256": "38404c95c163715b58b5ca71c4eea0d20212061aeed777b97bc21fcfd75d9c92"
+  },
+  {
+    "name": "tika/testMOBI_kf8.azw3",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testMOBI_kf8.azw3",
+    "sha256": "1b4b66948de0969a456489bbb92618cf28f93b90913b461a5098afd3c3e13653",
+    "refusal": "Spine is empty"
+  },
+  {
+    "name": "tika/testMP3_coverArt.mp3",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-audiovideo-module/src/test/resources/test-documents/testMP3_coverArt.mp3",
+    "sha256": "bdf74b3cfe19f7f04683c52a4e03729b6836e43a19f8a7ee3245c47bf7cab7fc"
+  },
+  {
+    "name": "tika/testMP4VideoAudio.mp4",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-audiovideo-module/src/test/resources/test-documents/testMP4VideoAudio.mp4",
+    "sha256": "df3c4854d24153da40ec7760c56c6cae4137ad856930f569f8ff3d40322bda24"
+  },
+  {
+    "name": "tika/testOPUS.opus",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testOPUS.opus",
+    "sha256": "df3ad08fa779ddd0abdb9c9293e522305ebbf7735c35443e046dd2b61103282c"
+  },
+  {
+    "name": "tika/testVORBIS.ogg",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testVORBIS.ogg",
+    "sha256": "9c5c118e4f639df407dc61e3b79eef1dbdfea5f7647623061d1c9ebe5e96c249"
+  },
+  {
+    "name": "tika/testVideo_3s.mp4",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/release-tools/uat/test-files/testVideo_3s.mp4",
+    "sha256": "7357f30ac13c3ec754e15070168752adf8b1498285bc9f6c2579ae085d79340d"
+  },
+  {
+    "name": "tika/testWMA.wma",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testWMA.wma",
+    "sha256": "b28457a4cb0515c9a0c9815a6b1ec4642cb67c8b97d16c796e82f090d6ea1aeb"
+  },
+  {
+    "name": "tika/testWMV_WMV2.wmv",
+    "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testWMV_WMV2.wmv",
+    "sha256": "60084bf1d83c48fa33c46a0d51346b11a62a3a8112fa7cf1115479cd96f42353"
+  }
+]

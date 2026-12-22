@@ -269,7 +269,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         optionsBody.addArrangedSubview(openAfter)
         let concurrency = NSStackView(views: [uiLabel("Convert", size: 13, color: .secondaryLabelColor), jobs]); concurrency.spacing = 10
         optionsBody.addArrangedSubview(concurrency)
-        optionsBody.addArrangedSubview(uiLabel("2 files suits most batches. Use 1 for large media or geospatial files to reduce peak resource use.", size: 13))
+        optionsBody.addArrangedSubview(uiLabel("Convert two files at a time for most batches. Choose one for large videos or maps to use less memory.", size: 13))
         card.contents.addArrangedSubview(optionsBody)
         optionsBody.widthAnchor.constraint(equalTo: card.contents.widthAnchor).isActive = true
         return card
@@ -371,7 +371,8 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         let symbols: [BatchPhase: String] = [.empty: "circle.dashed", .inspecting: "doc.text.magnifyingglass", .ready: "checkmark.circle", .converting: "arrow.triangle.2.circlepath", .complete: "checkmark.circle.fill", .attention: "exclamationmark.triangle", .checking: "checkmark.shield"]
         statusIcon.image = NSImage(systemSymbolName: symbols[phase] ?? "circle", accessibilityDescription: nil)
         statusIcon.contentTintColor = phase == .attention ? .systemOrange : (phase == .complete ? .systemGreen : .secondaryLabelColor)
-        let count = infos.filter { $0["error"] is NSNull }.count
+        let count = readyCount
+        start.isEnabled = canConvert
         start.title = phase == .converting ? "Converting…" : (count > 0 ? "Convert \(count) \(count == 1 ? "File" : "Files")" : "Convert")
         cancel.isHidden = !busy
         start.isHidden = phase == .converting
@@ -415,9 +416,12 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         let format = (item["format"] as? String ?? "").uppercased()
         let detail: String
         let color: NSColor
-        if let outcome = outcomes[path] {
+        if let outcome = outcomes[path], !showingPlan || outcome.failed {
             detail = outcome.failed ? "Failed · right-click for error details" : outcome.text
             color = outcome.failed ? .labelColor : .secondaryLabelColor
+        } else if willSkip(item) {
+            detail = "Will skip · already \(format)"
+            color = .secondaryLabelColor
         } else if item["error"] is String {
             detail = "Unsupported · right-click for error details"; color = .labelColor
         } else {
@@ -458,7 +462,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
 
     @objc func clearFiles() {
         guard !busy else { return }
-        files = []; infos = []; fileIcons = [:]
+        files = []; infos = []; readyCount = 0; fileIcons = [:]
         resetOutcomes()
         presetFormat = nil; rejectedPreset = nil
         flushQualityPreferences(); selectors.removeAll(); formatExplanations.removeAll(); qualityControls.removeAll()
@@ -480,29 +484,71 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
             optionsDisclosure.image = NSImage(systemSymbolName: optionsBody.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)
             optionsDisclosure.setAccessibilityLabel(optionsBody.isHidden ? "Show conversion options" : "Hide conversion options")
         }
-        if !optionsBody.isHidden { InterfaceMotion.reveal(optionsBody) }
+        guard let scroll = bodyScroll, let document = scroll.documentView else { return }
+        let visible = scroll.documentVisibleRect
+        var origin = visible.origin
+        if !optionsBody.isHidden {
+            let bottom = optionsBody.convert(optionsBody.bounds, to: document).maxY
+            origin.y = max(visible.minY, bottom + 12 - visible.height)
+            InterfaceMotion.reveal(optionsBody)
+        }
+        InterfaceMotion.snapScroll(scroll, to: origin)
+    }
+
+    func willSkip(_ item: [String: Any]) -> Bool {
+        guard skipSame.state == .on, item["error"] is NSNull,
+              let category = item["category"] as? String, let format = item["format"] as? String,
+              let target = selectors[category]?.selectedItem?.representedObject as? String else { return false }
+        return FormatCatalog.sameFormat(format, target)
+    }
+
+    // Recompute when the plan changes, never on selection or progress ticks.
+    func refreshPlan() {
+        showingPlan = true
+        let failed = infos.filter { $0["error"] is String }.count
+        let skipped = skipSame.state == .on ? infos.filter(willSkip).count : 0
+        readyCount = infos.count - failed - skipped
+        if let rejectedPreset {
+            status.stringValue = "\(rejectedPreset.uppercased()) does not suit every selected file. Choose a format for each group."
+        } else if readyCount == 0 && skipped > 0 {
+            status.stringValue = "All supported files match. Change format or turn off Skip in Batch options." + (failed > 0 ? " \(failed) unsupported." : "")
+        } else if skipped > 0 || failed > 0 {
+            var parts = ["\(readyCount) ready"]
+            if skipped > 0 { parts.append("\(skipped) will be skipped") }
+            if failed > 0 { parts.append("\(failed) unsupported") }
+            status.stringValue = parts.joined(separator: " · ")
+        } else {
+            status.stringValue = "Ready to convert \(readyCount) \(readyCount == 1 ? "file" : "files")."
+        }
+        phase = readyCount == 0 || failed > 0 || rejectedPreset != nil ? .attention : .ready
     }
 
     @objc func formatChanged(_ sender: NSPopUpButton) {
-        if rejectedPreset != nil {
-            rejectedPreset = nil; start.isEnabled = !busy && !selectors.isEmpty
-            phase = infos.contains { $0["error"] is String } ? .attention : .ready
-            status.stringValue = "Review each category's format and save location, then click Convert."
+        guard !busy, let category = selectors.first(where: { $0.value === sender })?.key,
+              let format = sender.selectedItem?.representedObject as? String else { return }
+        rejectedPreset = nil
+        draftTargets[category] = format
+        if let advice = formatExplanations[category] {
+            let surround = qualityControls[category]?.infos.contains { ($0["channels"] as? Int ?? 0) > 2 } ?? false
+            let text = FormatCatalog.advice(format, surround: surround)
+            if text != advice.stringValue {
+                advice.stringValue = text
+                InterfaceMotion.reveal(advice)
+            }
         }
-        if let category = selectors.first(where: { $0.value === sender })?.key {
-            let format = sender.selectedItem?.representedObject as? String ?? ""
-            formatExplanations[category]?.stringValue = FormatCatalog.advice(format)
-            qualityControls[category]?.target = format; qualityControls[category]?.refresh()
-        }
-        if let entry = selectors.first(where: { $0.value === sender }), let value = sender.selectedItem?.representedObject as? String {
-            draftTargets[entry.key] = value
-        }
+        qualityControls[category]?.target = format
+        qualityControls[category]?.refresh()
+        refreshPlan()
         fileTable.reloadData()
     }
     @objc func skipOptionChanged() {
         for control in qualityControls.values {
             control.skipsMatchingFiles = skipSame.state == .on
             control.refresh()
+        }
+        if !infos.isEmpty && !busy {
+            refreshPlan()
+            fileTable.reloadData()
         }
     }
 }

@@ -233,6 +233,8 @@ class EstimateFailureTests(unittest.TestCase):
                     execute,
                     quality,
                     interval,
+                    *,
+                    info,
                     stages=stages,
                     scenario=scenario,
                 ):
@@ -244,11 +246,12 @@ class EstimateFailureTests(unittest.TestCase):
                         convert.CANCEL.set()
                     if scenario == "changed-source":
                         source.write_bytes(b"source was replaced")
+                    return [], {
+                        "format": {"duration": 0.1 if scenario == "invalid-duration" else 4.0}
+                    }
 
-                duration = 0.1 if scenario == "invalid-duration" else 4.0
                 with (
                     patch.object(convert, "media_convert", side_effect=sample),
-                    patch.object(convert, "probe", return_value={"format": {"duration": duration}}),
                     self.assertRaises((ValueError, TimeoutError, InterruptedError)),
                 ):
                     convert.estimate_video(self.info, "mp4", 50)
@@ -358,6 +361,34 @@ class RealCompressionTests(unittest.TestCase):
         for source in self.originals:
             self.assertEqual(self.infos[source]["size_bytes"], source.stat().st_size)
 
+    def test_short_aac_uses_packet_timing_without_an_extra_probe(self):
+        # The raw bitrate estimate can be wrong with quiet/loud sections.
+        clip = self.work / "variable-rate.aac"
+        convert.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "aevalsrc=if(lt(t\\,0.8)\\,0\\,sin(440*2*PI*t)):s=44100:d=3",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-f",
+                "adts",
+                clip,
+            ]
+        )
+        with patch.object(convert, "probe", wraps=convert.probe) as probe:
+            info = convert.inspect(clip)
+        self.assertIsNone(info["error"], info["error"])
+        self.assertEqual(probe.call_count, 1)
+        self.assertAlmostEqual(info["duration"], 3.0, delta=0.06)
+        self.assertNotIn("packets", info)
+
     def test_misnamed_transport_stream_estimates_and_converts_to_mp4(self):
         mislabeled = self.work / "transport.mkv"
         convert.run(
@@ -366,7 +397,9 @@ class RealCompressionTests(unittest.TestCase):
         digest = hashlib.sha256(mislabeled.read_bytes()).hexdigest()
         info = convert.inspect(mislabeled)
         self.assertEqual(info["format"], "ts")
-        low = convert.estimate_video(info, "mp4", 10)
+        with patch.object(convert, "probe", wraps=convert.probe) as probe:
+            low = convert.estimate_video(info, "mp4", 10)
+            self.assertEqual(probe.call_count, 1, "One validation probe per sample")
         high = convert.estimate_video(info, "mp4", 90)
         self.assertGreater(high["estimated_bytes"], low["estimated_bytes"])
         self.assertAlmostEqual(high["sample_seconds"], info["duration"], delta=0.2)

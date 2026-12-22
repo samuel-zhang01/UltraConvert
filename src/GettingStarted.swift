@@ -29,7 +29,7 @@ final class GettingStarted: NSWindowController {
         canvas.addSubview(body)
         NSLayoutConstraint.activate([canvas.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor), body.leadingAnchor.constraint(equalTo: canvas.leadingAnchor), body.trailingAnchor.constraint(equalTo: canvas.trailingAnchor, constant: -8), body.topAnchor.constraint(equalTo: canvas.topAnchor), body.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -8)])
         full(scroll); scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        let note = uiLabel("Reopen this guide with Getting Started in the converter or the Help menu. Settings is also available with ⌘,.", size: 13)
+        let note = uiLabel("Reopen this guide with Getting Started in the converter or the Help menu. Press Command–Comma to open Settings.", size: 13)
         full(note)
         actions.spacing = 8; full(actions)
         render(); panel.center()
@@ -65,13 +65,13 @@ final class GettingStarted: NSWindowController {
             action("Open Folder Rules…", .rules)
         case 3:
             card("Where results go", "Beside source files saves single-file outputs next to their originals. Saved destination uses the folder remembered with Set as Default. Choose destination selects a folder for this batch. Destination batches use a Converted folder; files that need companions stay together. Existing names receive a numbered suffix.")
-            card("Batch options", "Skip files already in target format leaves matching files unchanged and records them as skipped. Open results when finished reveals successful outputs. Files at a time controls simultaneous conversion: 2 suits most batches; 1 reduces peak resource use for large media or geospatial files. These settings do not affect folder-rule jobs.")
+            card("Batch options", "Skip files already in target format leaves matching files unchanged and records them as skipped. Open results when finished reveals successful outputs. Choose 2 files at a time for most batches or 1 to reduce memory use with large files. These settings do not affect folder-rule jobs.")
             card("Startup and recovery", "In Settings → General, Launch at login starts UltraConvert after you sign in. Start minimized at login keeps the converter window closed and provides a menu bar icon, even without folder rules. Use Open Converter in the menu bar whenever you need it. Both options are optional. Report explains failures, Retry Failed prepares those files for review, and Help → Check Setup checks the local engines.")
             card("Keep the app up to date", "Use UltraConvert → Check for Updates to download, install and relaunch. Settings controls daily checks, downloading in the background and optional preview releases. Updates wait for active conversions and rule previews; save rule edits first. Your queued files reopen after relaunch. Conversion engines are updated separately.")
             action("Open Settings…", .settings); action("Check Setup…", .setup)
         default:
-            card("1. Add files", "Drop one or more files into the converter or use Add Files (⌘O). UltraConvert recognises the contents, even when an extension is misleading. Add Files keeps the current queue. Remove Selected and Clear only remove queue entries.")
-            card("2. Choose formats and a save location", "Pick an output format for each detected category. The advice under each choice explains common uses and tradeoffs. Mixed batches can have different targets, such as images → PNG and audio → MP3. Review each file’s source → target preview and the Save to explanation. A queue’s right-click format shortcut loads only the selected files for review; click Convert to start.")
+            card("1. Add files", "Drop one or more files into the converter or use Add Files (⌘O). UltraConvert checks file contents where possible. Review the detected format beside each file. Add Files keeps the current queue. Remove Selected and Clear only remove queue entries.")
+            card("2. Choose formats and a save location", "Pick an output format for each detected category. For smaller files, try Custom quality when available. Audio size updates as you drag. For a single video, click Estimate Size to sample it. Mixed batches can have different targets, such as images → PNG and audio → MP3. Review each file’s source → target preview and the Save to explanation. A queue’s right-click format shortcut loads only the selected files for review; click Convert to start.")
             card("3. Convert and find the results", "Click Convert. Show Results reveals the new files; Report explains failures or skipped files. You can cancel; completed outputs remain. Manual conversions always keep originals and never replace existing files. Folder rules have their own explicit original-file policy.")
             action("Add Files…", .addFiles)
         }

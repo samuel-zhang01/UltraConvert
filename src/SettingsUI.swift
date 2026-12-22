@@ -78,6 +78,7 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         if let pane = SettingsPane(rawValue: sender.itemIdentifier.rawValue) { selectPane(pane) }
     }
     func selectPane(_ pane: SettingsPane, animated: Bool = true) {
+        if animated && pane == selectedPane && paneScrolls[pane]?.isHidden == false { return }
         selectedPane = pane; preferences.set(pane.rawValue, forKey: "settingsPane")
         for (key, view) in paneScrolls { view.isHidden = key != pane }
         window?.title = "\(pane.title) — UltraConvert"

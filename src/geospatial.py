@@ -77,13 +77,18 @@ def from_wkt(source, stage, source_crs):
     ref = osr.SpatialReference()
     ref.SetFromUserInput(crs)
     result["crs"] = {"type": "name", "properties": {"name": ref.ExportToWkt()}}
-    path = stage / "_input.geojson"
+    path = stage / "geometry.geojson"
     path.write_text(json.dumps(result))
     return path
 
 
 def convert(source, source_fmt, dest, target, stage, run, source_crs=None):
-    actual = from_wkt(source, stage, source_crs) if source_fmt == "wkt" else source
+    # Stage auxiliary inputs outside the output namespace, including when a
+    # same-format conversion uses the same basename as our working file.
+    scratch = stage / ".uc-input"
+    if source_fmt in ("gml", "wkt"):
+        scratch.mkdir()
+    actual = from_wkt(source, scratch, source_crs) if source_fmt == "wkt" else source
     if source_fmt in ("gml", "kml", "gpx"):
         if source.stat().st_size > MAX_TEXT_BYTES:
             raise ValueError("GIS XML exceeds the 64 MiB safety limit")
@@ -105,11 +110,12 @@ def convert(source, source_fmt, dest, target, stage, run, source_crs=None):
         # it never writes beside the user's original; retain a local XSD if any.
         import shutil
 
-        actual = stage / "_input.gml"
+        actual = scratch / "geometry.gml"
         shutil.copy2(source, actual)
         xsd = source.with_suffix(".xsd")
         if xsd.is_file():
-            validate_xml(xsd)
+            with xsd.open("rb") as stream:
+                validate_xml(stream)
             schema = bounded_read(xsd)
             for node in ElementTree.fromstring(schema).iter():
                 kind = node.tag.rsplit("}", 1)[-1]
@@ -162,7 +168,7 @@ def convert(source, source_fmt, dest, target, stage, run, source_crs=None):
         raise ValueError(
             "Dataset mixes known and unknown coordinate systems; assign missing layer CRS separately before batch conversion"
         )
-    override_crs = source_crs if source_fmt == "wkt" or len(unknown) == len(layers) else None
+    override_crs = source_crs if len(unknown) == len(layers) else None
     notices = []
     if target == "wkt":
         notices.append(
@@ -192,15 +198,45 @@ def convert(source, source_fmt, dest, target, stage, run, source_crs=None):
             raise ValueError(
                 f"Cannot export to {target.upper()} without a CRS. Unknown layers: {', '.join(unknown)}"
             )
+    gpx_types = {}
+    waypoint_queries = {}
     if target == "gpx":
-        allowed = {ogr.wkbPoint, ogr.wkbLineString, ogr.wkbMultiLineString}
+        # LIBKML commonly reports wkbUnknown even for homogeneous layers.
+        # The GPX driver requires a concrete type when creating each layer.
+        allowed = {
+            ogr.wkbPoint: "POINT",
+            ogr.wkbLineString: "LINESTRING",
+            ogr.wkbMultiLineString: "MULTILINESTRING",
+        }
         for layer in layers:
+            kinds = set()
             for feature in layer:
                 geom = feature.GetGeometryRef()
-                if geom and ogr.GT_Flatten(geom.GetGeometryType()) not in allowed:
+                if geom is None or geom.IsEmpty():
+                    raise ValueError("GPX cannot preserve features with missing geometry")
+                kind = ogr.GT_Flatten(geom.GetGeometryType())
+                if kind not in allowed:
                     raise ValueError(
                         "GPX supports points and tracks/routes; polygon geometry cannot be preserved"
                     )
+                kinds.add(allowed[kind] + ("Z" if geom.Is3D() else ""))
+            if len(kinds) != 1:
+                raise ValueError(
+                    "Separate points, tracks and differing dimensions into distinct layers before exporting GPX"
+                )
+            layer_type = kinds.pop()
+            gpx_types[layer.GetName()] = layer_type
+            # GDAL writes route/track Z ordinates automatically. Waypoint
+            # heights instead come from the GPX ele field. Never replace an
+            # existing elevation attribute with a coordinate.
+            if layer_type == "POINTZ" and layer.GetLayerDefn().GetFieldIndex("ele") < 0:
+                # OGR cannot bind identifiers as parameters. Both identifiers
+                # are enclosed in double quotes with each embedded quote doubled.
+                column = (layer.GetGeometryColumn() or "geometry").replace('"', '""')
+                name = layer.GetName().replace('"', '""')
+                waypoint_queries[layer.GetName()] = (
+                    f'SELECT *, ST_Z("{column}") AS ele FROM "{name}"'  # nosec B608
+                )
         notices.append(
             "GPX represents points/tracks/routes in WGS84; extra fields use GPX extensions."
         )
@@ -240,10 +276,14 @@ def convert(source, source_fmt, dest, target, stage, run, source_crs=None):
         if target in ("kml", "kmz", "gpx", "geojson"):
             args += ["-t_srs", "EPSG:4326"]
         if target == "gpx":
-            args += ["-dsco", "GPX_USE_EXTENSIONS=YES"]
+            args += ["-dsco", "GPX_USE_EXTENSIONS=YES", "-nlt", gpx_types[group[0]]]
         if target == "shp":
             args += ["-lco", "ENCODING=UTF-8"]
-        run([*args, str(path), str(actual), *group])
+        selection = group
+        if target == "gpx" and group[0] in waypoint_queries:
+            args += ["-dialect", "SQLite", "-sql", waypoint_queries[group[0]]]
+            selection = []
+        run([*args, str(path), str(actual), *selection])
         output = gdal.OpenEx(str(path), gdal.OF_VECTOR | gdal.OF_READONLY, allowed_drivers=[driver])
         actual_count = sum(
             output.GetLayer(i).GetFeatureCount() for i in range(output.GetLayerCount())
@@ -260,6 +300,4 @@ def convert(source, source_fmt, dest, target, stage, run, source_crs=None):
     (stage / "layers.json").write_text(
         json.dumps({"source_layers": counts, "target": target, "notes": notices}, indent=2)
     )
-    for temporary in stage.glob("_input.*"):
-        temporary.unlink(missing_ok=True)
     return notices

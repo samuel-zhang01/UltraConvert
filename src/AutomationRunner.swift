@@ -108,11 +108,12 @@ final class AutomationPipeline {
         guard rule.matches(file) else { return "No match for this rule.\nDetected: \(file.format.uppercased()) (\(category))\nSource: \(url.path)\nNo files changed." }
         try validateOriginalActions(file, rule: rule)
         var name = url.deletingPathExtension().lastPathComponent, format = file.format
+        var targets = Set(file.targets)
         for step in rule.steps {
             if step.kind == .convert {
-                let targets = format == file.format ? file.targets : FormatCatalog.groups.first(where: { $0.formats.contains(format) }).map { $0.formats + ($0.id == "video" ? FormatCatalog.groups[0].formats : []) } ?? []
                 guard targets.contains(step.value) else { throw AutomationIssue("This file cannot convert from \(format.uppercased()) to \(step.value.uppercased()). No files changed.") }
                 format = step.value
+                targets = FormatCatalog.targets(after: format, hasAudio: !targets.isDisjoint(with: FormatCatalog.audioFormats))
             }
             else { name = try RuleNaming.render(step.value, name: name, format: format) }
         }

@@ -68,6 +68,14 @@ struct AutomationTests {
         let file = RecognizedFile(url: source, format: "mp3", category: "audio", targets: ["mp3", "wav"])
         check(RuleCondition(field: .format, value: "jpeg").matches(.init(url: source, format: "jpg", category: "image", targets: [])), "JPEG alias matches detected format")
         check(RuleCondition(field: .format, value: "yml").matches(.init(url: source, format: "yaml", category: "config", targets: [])), "YAML alias matches detected format")
+        check(RuleCondition(field: .format, value: "mpeg").matches(.init(url: source, format: "mpg", category: "video", targets: [])), "MPEG alias")
+        check(!FormatCatalog.targets(after: "mp4", hasAudio: false).contains("mp3"), "Silent video stays silent")
+        var silent = rule
+        silent.conditions = [.init(field: .format, value: "mp4")]
+        silent.steps = ["gif", "mp4", "mp3"].map { RuleStep(kind: .convert, value: $0) }
+        rejects("A GIF step cannot preserve audio", { try silent.validate(roots: roots) })
+        silent.steps.removeFirst()
+        try silent.validate(roots: roots)
         for condition in [RuleCondition(field: .nameContains, value: "ONG"), .init(field: .namePrefix, value: "SON"), .init(field: .nameSuffix, value: ".MP3")] { check(condition.matches(file), "Case-insensitive names") }
         var combined = rule; combined.conditions = [.init(field: .format, value: "mp3"), .init(field: .nameContains, value: "missing")]
         check(!combined.matches(file), "All conditions"); combined.matchAll = false; check(combined.matches(file), "Any condition")

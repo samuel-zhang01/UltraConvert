@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Batch cancellation, image dependencies, Shapefile grouping and naming edges."""
 
+import datetime
 import hashlib
 import json
 import signal
@@ -27,6 +28,16 @@ with tempfile.TemporaryDirectory(prefix="ultraconvert-edge-tests-") as tmp:
     work = Path(tmp)
     image = work / "image.png"
     convert.run(["magick", "-size", "64x64", "xc:blue", image])
+    for basename in ("_input", "_icns", "_private", "✨"):
+        original = work / f"{basename}.png"
+        original.write_bytes(image.read_bytes())
+        output = convert.convert_one(convert.inspect(original), "png", work, 0, here=True)
+        check(
+            f"Safe same-format name {basename}",
+            output["success"]
+            and Path(output["output"]) != original
+            and original.read_bytes() == image.read_bytes(),
+        )
     md = work / "with-image.md"
     md.write_text("# Media\n\n![Blue](image.png)\n")
     doc = convert.convert_one(convert.inspect(md), "docx", work, 0)
@@ -62,6 +73,30 @@ with tempfile.TemporaryDirectory(prefix="ultraconvert-edge-tests-") as tmp:
     points.write_text(
         '{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"id":1},"geometry":{"type":"Point","coordinates":[1,2]}}]}'
     )
+    projected = work / "_input.wkt"
+    projected.write_text("SRID=3857;POINT(111319.49079327357 0)")
+    result = convert.convert_one(
+        convert.inspect(projected), "geojson", work, 10, source_crs="EPSG:4326"
+    )
+    point = json.loads((Path(result["output"]) / "_input.geojson").read_text())["features"][0][
+        "geometry"
+    ]["coordinates"]
+    check("WKT embedded SRID overrides fallback CRS", abs(point[0] - 1) < 1e-6)
+    for index, (geometry, heights) in enumerate(
+        (
+            ({"type": "Point", "coordinates": [2, 49, 321.0]}, [321]),
+            ({"type": "LineString", "coordinates": [[2, 49, 15], [3, 50, 45]]}, [15, 45]),
+        )
+    ):
+        feature = work / f'elevation "{index}".geojson'
+        feature.write_text(json.dumps({"type": "Feature", "properties": {}, "geometry": geometry}))
+        result = convert.convert_one(convert.inspect(feature), "gpx", work, 20 + index)
+        if result["success"]:
+            text = next(Path(result["output"]).glob("*.gpx")).read_text()
+        check(
+            f"GPX retains {geometry['type']} heights",
+            result["success"] and all(f"<ele>{height}.0</ele>" in text for height in heights),
+        )
     shp_result = convert.convert_one(convert.inspect(points), "shp", work, 4)
     shape = Path(shp_result["output"])
     inspected = subprocess.run(
@@ -143,7 +178,7 @@ with tempfile.TemporaryDirectory(prefix="ultraconvert-edge-tests-") as tmp:
     )
 
 evidence = {
-    "date": "2026-10-06",
+    "date": datetime.datetime.now().astimezone().isoformat(),
     "checks": checks,
     "failed_count": sum(not c["pass"] for c in checks),
 }
