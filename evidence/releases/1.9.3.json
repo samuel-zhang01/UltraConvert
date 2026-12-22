@@ -1,0 +1,73 @@
+{
+  "version": "1.9.3",
+  "source_commit": "b7c1be7f9cf837385956f9f81bbbec4c32b17888",
+  "native_source_fingerprint": "0b11fe0da1454e0cde4c3fad7e1e321e7af1dfa8e885205b85603351a59aadec",
+  "test_execution": "Directly on the maintainer Mac",
+  "github_hosted_runner_used": false,
+  "test_platform": "macOS 27.3.1 arm64",
+  "native_suites": 10,
+  "native_pipeline_python_tests": 130,
+  "additional_homebrew_source_collection_update_and_workflow_tests": 49,
+  "generated_routes_passed": 942,
+  "public_seed_routes_passed": 942,
+  "public_files": 74,
+  "format_count": 62,
+  "expected_refusals": 2,
+  "signed_payload_mixed_conversions": 12,
+  "isolated_ui_check": {
+    "source": "Clip.mp4",
+    "target": "MOV",
+    "quality": 75,
+    "estimate": "40 KB",
+    "actual_bytes": 40170,
+    "original_unchanged": true,
+    "report_option_off": true
+  },
+  "intel_hardware_tested": false,
+  "limits": [
+    "Representative examples cannot establish compatibility with every input or codec.",
+    "Video estimates depend on the sampled scenes."
+  ],
+  "folder_rules_with_real_engine": true,
+  "release_url": "https://github.com/samuel-zhang01/UltraConvert/releases/tag/v1.9.3",
+  "assets": [
+    {
+      "name": "RELEASE-METADATA.json",
+      "bytes": 1023,
+      "sha256": "4a6290ba4bb0d1883249ed051ae1e686f9ded0794836d337f4bb52e7cb770529"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "bytes": 587,
+      "sha256": "5dd42720062e4b381b567282b0abaf698310a80b802159fc05d9aad61e100ebb"
+    },
+    {
+      "name": "UltraConvert-1.9.3-macos-universal.dmg",
+      "bytes": 8262418,
+      "sha256": "6878d1ac430b8a4d8ba48a125b14ea34ff31a1269878b5f33b1126db2b426cf2"
+    },
+    {
+      "name": "UltraConvert-1.9.3-macos-universal.zip",
+      "bytes": 7784167,
+      "sha256": "395d53649e2bd318482cd6e8c54a52e5e389358acccb5c7c3f720455de44d26e"
+    },
+    {
+      "name": "UltraConvert-1.9.3-source.tar.gz",
+      "bytes": 4767158,
+      "sha256": "88122ebabcc629133ab1fb2d4c85fd8c2c4abfe16aa72f6bc6b341915adbe29e"
+    },
+    {
+      "name": "UltraConvert-1.9.3-update-macos-universal.zip",
+      "bytes": 2820106,
+      "sha256": "8d02bdcd5af70fe0d3e8d25db25bfac462852901d2a28c2aeb47c989da85002e"
+    },
+    {
+      "name": "appcast.xml",
+      "bytes": 1523,
+      "sha256": "411e392bb645abc86d7ad93a51906dfe454ca01e09c25dcba7f4e5ac1982342f"
+    }
+  ],
+  "homebrew_tap_commit": "a81cbc5e5dd5717e90b0718a49a2a2962574f713",
+  "app_notarized": true,
+  "dmg_notarized": false
+}
