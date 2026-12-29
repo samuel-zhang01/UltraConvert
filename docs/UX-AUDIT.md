@@ -1,3 +1,26 @@
+# UltraConvert 2.1.0 interface review
+
+Four independent reviewers graded the app, onboarding, localization and illustrated guides. Each reviewed changes against the same criteria it had used on the previous pass. The release goal was at least 9.5 out of 10 in each area. These are heuristic judgements based on the code, local tests and captured native windows. They do not measure real novice task success.
+
+| Review | First pass | Recheck | Changes checked |
+| --- | ---: | ---: | --- |
+| Converter and rule editor | 8.6 | 9.7 | Clear and restore, mixed-format navigation, text contrast, keyboard focus, original-file consent and compact layouts |
+| First-use guide | 9.3 | 9.9 | Report disclosure, explicit drop instructions and French number-row shortcuts |
+| Localization | 9.0 | 9.6 | English 9.7, French 9.5. Checked translated warnings, dates, terminology, menu names and screenshots |
+| Illustrated documentation | 8.8 | 9.6 | Full installer name, sample files, command-line examples, visible controls and neutral report paths |
+
+The [converter](images/converter.png), [French converter](images/converter-fr.png), [guide](images/getting-started.png) and [rules](images/folder-actions.png) are native AppKit windows with example data. The reviewers saw active and inactive windows. All published screenshots for this version were recaptured with active controls on macOS 27. No physical French keyboard, spoken VoiceOver session, Intel hardware or moderated user study was available.
+
+## What changed after review
+
+- Closing or quitting during an encode asks for confirmation. Keep Converting is the default. A late response cannot cancel the next job.
+- The numbered topic shortcuts also accept French number-row key positions. The [guide tests](../tests/test_guidance.swift) synthesize both shifted and unshifted events.
+- [Layout and recovery tests](../tests/test_interface.swift) cover layout down to 760 × 570 points, long paths, mixed formats, report warnings, disallowed shortcuts, failed work and Undo Clear. Recovery rechecks files before restoring compatible choices.
+- [Rule tests](../tests/test_rule_editor.swift) cover focus, compact window navigation, consent changes and unsaved edits. Changing the inbox or original-file action invalidates earlier consent.
+- [Language tests](../tests/test_localization.swift) exercise English, French, Canadian French and unsupported-language fallback. The final catalog contains 851 strings and seven Finder Services per language. Known report messages are translated for display. Unrecognized diagnostics, saved data and installed Automator action names retain their original wording.
+
+---
+
 # 2.0.0 interface and localization review — 2026-12-29
 
 Reviewers compared the [English](images/converter.png) and [French](images/converter-fr.png) converter windows and checked how a new user chooses a format, reads an estimate and finds the output. The [French guide](FR.md) explains two short labels that can be ambiguous. **Effacer** clears the queue and **Par défaut** saves the destination. Neither action deletes files.

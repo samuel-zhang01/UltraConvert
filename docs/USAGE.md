@@ -2,6 +2,28 @@
 
 [Guide en français](FR.md) · [Back to the quick-start README](../README.md) · [Installation](../README.md#install)
 
+## Your first conversion
+
+Start in the app. Finder shortcuts are optional.
+
+1. Open **UltraConvert** from Spotlight or Applications. The first-use **Getting Started** guide explains conversion, Finder, folder rules and startup; you can reopen it from the main window or **Help → Getting Started**.
+2. Click **Add Files…** (⌘O) in Getting Started. To drag files instead, click **Done** and drop them into **1. Add files**. UltraConvert recognises their contents and shows compatible targets.
+3. In **2. Choose formats**, pick an output for each category. The advice below each choice explains uses and tradeoffs; for example, MP3 is widely compatible compressed audio, while FLAC is lossless.
+4. Review **3. Destination**. **Beside source files** keeps ordinary results beside each original; **Choose Folder…** selects an output folder.
+5. Click **Convert**. **Show Results** reveals the new files; **Report** explains failures or skipped files. Originals and existing outputs are kept.
+
+In Getting Started, use **⌘1–4** for topics and **⌘I** for tips. Press Escape to return to the converter. [See the guide](images/getting-started.png).
+
+## Check your results
+
+Click **Show Results** to reveal the files in Finder. If you saved a report, click **Report** to read it.
+
+![Report for Tone.wav and Colour.png with the output paths and advice about audio tracks](images/conversion-report.png)
+
+The report above uses the two [example files](../examples) with neutral folder names. This separate run used Custom quality for both files. The [README example](../README.md#convert-your-first-file) changes only the audio quality.
+
+Report text stays local. Review paths before copying or sharing it.
+
 ## Enable the Finder actions
 
 1. Open **System Settings → General → Login Items & Extensions**.
@@ -15,21 +37,13 @@ Both workflows carry UltraConvert's logo as a custom Quick Action image and Find
 
 For ordinary use, select files or folders through the native pickers and respond to any macOS access prompt for the location you chose. **Full Disk Access and Accessibility are not setup requirements.** If a folder-access prompt was denied, check **System Settings → Privacy & Security → Files & Folders** for the named requester. Do not enable unrelated permissions to make an icon appear.
 
-## Your first conversion
-
-Start in the app; Finder shortcuts are optional:
-
-1. Open **UltraConvert** from Spotlight or Applications. The first-use **Getting Started** guide explains conversion, Finder, folder rules and startup; you can reopen it from the main window or **Help → Getting Started**.
-2. Click **Add Files…** (⌘O) or drop one or more files into **1. Add files**. UltraConvert recognises their contents and shows compatible targets.
-3. In **2. Choose formats**, pick an output for each category. The advice below each choice explains uses and tradeoffs; for example, MP3 is widely compatible compressed audio, while FLAC is lossless.
-4. Review **3. Save to**. **Beside source files** keeps ordinary results beside each original; **Choose destination** selects an output folder.
-5. Click **Convert**. **Show Results** reveals the new files; **Report** explains failures or skipped files. Originals and existing outputs are kept.
+In UltraConvert, open **Settings → Finder**. Use **Install or Repair** for Quick Actions. For Services, use **Refresh Shortcuts** and then **System Settings → Keyboard → Keyboard Shortcuts → Services** to enable the shortcuts you use.
 
 Once comfortable, select files in Finder → right-click → **Quick Actions → Convert Here with UltraConvert** for the same review flow, or **Convert to Destination with UltraConvert** for your saved output folder.
 
-For a mixed selection, one format selector appears for each detected category. For example, photos → WEBP, audio → OPUS, documents → DOCX and GIS → GPKG can share one batch. A video with a soundtrack can also become an audio file, such as MP4 → MP3 or Opus. Unsupported files are identified; valid files can still be converted.
+For a mixed selection, one format selector appears for each detected category. Open **Review formats** to see every choice at once and jump to a category in the list. For example, photos → WEBP, audio → OPUS, documents → DOCX and GIS → GPKG can share one batch. A video with a soundtrack can also become an audio file, such as MP4 → MP3 or Opus. Unsupported files are identified; valid files can still be converted.
 
-You can also open **UltraConvert** from Spotlight or Applications, drag files into the queue or click **Add Files…**, and use the same controls. Adding files appends to the queue and ignores repeats. Select queue rows and click **Remove Selected** (or press Delete); **Clear** empties the queue. These actions do not delete your original files. **Help → Getting Started** works offline. The full guide opens this detailed usage guide in your browser.
+You can also open **UltraConvert** from Spotlight or Applications, drag files into the queue or click **Add Files…**, and use the same controls. Adding files appends to the queue and ignores repeats. Select queue rows and click **Remove Selected** (or press Delete); **Clear Queue** empties the queue. Click **Undo Clear** before you add another file to check those files again and restore available choices. These actions do not delete your original files. **Help → Getting Started** works offline. The full guide opens this detailed usage guide in your browser.
 
 Batches accept up to **1,000 files**. Content probing recognises many misleading extensions; ambiguous plain text still needs an extension hint. Select a Shapefile's `.shp` file with its matching `.dbf`, `.shx` and optional `.prj` nearby. Selecting those sidecars together produces one dataset conversion.
 
@@ -37,13 +51,9 @@ For a common format, right-click → **Services → Convert to … with UltraCon
 
 If a format shortcut is missing, check **System Settings → Keyboard → Keyboard Shortcuts → Services** and enable the named UltraConvert shortcut. For a misleading extension or a mixed selection that Finder cannot categorise, use the general Quick Actions or Add Files; content inspection still runs in the app.
 
-For every supported target, use **Services → Convert Here with UltraConvert — Choose Format…**. Pick Audio, Video, Images, Documents, Geospatial or Structured data, choose a format and click **Review Conversion**. The app recognises the selection and checks compatibility before you click Convert. In the app, right-click a queue row → **Review Only Selected Files Here as → category → format**; only formats compatible with every selected file are shown. This prepares the selected files for review; click Convert to start.
+For the full format list, use **Services → Convert Here with UltraConvert — Choose Format…**. Pick Audio, Video, Images, Documents, Geospatial or Structured data, choose a format and click **Review Conversion**. The initial category is a suggestion based on the filenames. You can switch categories without losing your choices in that picker. The app recognises the selection and checks compatibility before you click Convert. In the app, right-click a queue row → **Review Only Selected Files Here as → category → format**; only formats compatible with every selected file are shown. This prepares the selected files for review; click Convert to start.
 
-macOS does not expose nested submenus through Quick Actions or Services. [Apple documents that Services have no submenus](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/SysServices/Articles/properties.html). A custom nested Finder menu would require a separately enabled Finder Sync extension scoped to selected folders; this preview uses supported Services and the grouped picker.
-
-![Readable results from a real public-sample conversion](images/conversion-report.png)
-
-Report text stays local. Review paths before copying or sharing it.
+macOS does not expose nested submenus through Quick Actions or Services. [Apple documents that Services have no submenus](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/SysServices/Articles/properties.html). A custom nested Finder menu would require a separately enabled Finder Sync extension scoped to selected folders; UltraConvert uses supported Services and the grouped picker.
 
 ## Choose where results go
 
@@ -51,11 +61,11 @@ Report text stays local. Review paths before copying or sharing it.
 | --- | --- |
 | **Convert Here with UltraConvert** / **Beside source files** | Places ordinary converted files directly beside their originals, without a batch folder. Files from different folders stay beside their respective sources. |
 | **Convert to Destination with UltraConvert** / **Saved destination** | Starts with your saved default folder, initially `~/Downloads/UltraConvert`. All results go into one fresh batch folder there. |
-| **Choose destination…** or **Choose…** | Opens a folder picker. Select or create a folder, click **Open**, then click **Convert**. Cancelling the picker starts no conversion. |
+| **Choose Folder…** or **Choose destination…** | Opens a folder picker. Select or create a folder, click **Open**, then click **Convert**. Cancelling the picker starts no conversion. |
 
-The bottom conversion bar always shows the current save location. **Save location…** jumps to step 3 without changing your choice, even when that section has scrolled out of view.
+The bottom conversion bar always shows the current save location. **Review Location** jumps to step 3 without changing your choice, even when that section has scrolled out of view.
 
-To change the default: click **Choose…**, select a folder, then click **Set as Default**. The path displayed below the controls confirms where outputs will go. **File → Open Default Destination** opens the saved folder in Finder.
+To change the default, click **Choose Folder…**, select a folder, then click **Save as Default Folder**. The path displayed below the controls confirms where outputs will go. **File → Open Default Destination** opens the saved folder in Finder.
 
 For **Convert Here**, an existing output name gets a numbered suffix, such as `Recording (2).mp3`. Formats requiring multiple companion files or linked media use one adjacent folder, such as `Note-html`, to preserve their references. Destination conversions create a fresh batch folder. Existing outputs and originals are never overwritten. UltraConvert remembers your output formats and options for the next run; the Finder action sets the initial destination mode for that window.
 
@@ -64,7 +74,7 @@ For **Convert Here**, an existing output name gets a numbered suffix, such as `R
 Open **UltraConvert → Settings…** or press **⌘,**.
 
 - **Launch at login:** off by default. Turning it on asks macOS to open the app at your next login. The status reflects macOS's current state, including any approval needed in **Login Items**. Turning it off unregisters the login item. Finder conversion works with this option off.
-- **General → Start minimized at login:** off by default and available when Launch at login is enabled or awaiting macOS approval. At a login launch the converter stays closed. Its menu bar icon remains available even without rules, with Open Converter, Settings and Quit. Opening files or restoring an app update takes precedence and shows the window. Disabling login retains the minimized preference for next time.
+- **General → Start without a window at login:** off by default and available when Launch at login is enabled or awaiting macOS approval. At a login launch the converter stays closed. Its menu bar icon remains available even without rules, with Open Converter, Settings and Quit. Opening files or restoring an app update takes precedence and shows the window. Disabling login retains the minimized preference for next time.
 - **General → Folder-rule startup → Open quietly with active folder rules:** retains the older optional startup behavior when rules are running. Explicitly opening files still shows the converter.
 - **Finder → Repair Quick Actions automatically:** on by default. Opening an installed app from Applications checks/repairs its two owned Quick Actions. Turning it off leaves existing actions available and stops automatic registration.
 - **Finder → Install or Repair:** restores the two owned workflows and points them at this app's actual location. It preserves earlier owned workflows in backups and refuses unrelated actions. Wait for any conversion to finish first.
@@ -79,7 +89,7 @@ Below a supported image, audio or video format selector, enable **Custom quality
 
 Supported custom images: JPEG/JPG, WebP, AVIF and HEIC. Supported custom audio: MP3, AAC/M4A, Opus, OGG and WMA. Most video formats use custom quality; GIF and MXF keep their fixed profiles. Lossless and document/data/geospatial targets keep their standard profiles.
 
-Audio estimates use the total known duration and target bitrate. They are estimates of encoded audio, not size guarantees; codec behavior and container overhead affect actual size. If duration is unknown, no numeric estimate is shown. For one video with a known duration, **Estimate Size…** encodes up to twelve seconds of temporary samples at the selected quality. It can differ from the full encode, especially when scenes vary. Moving the slider requires a fresh estimate. Estimates do not create an output file. Image outputs and video batches do not have a numeric estimate. Custom media profiles use 48 kHz audio to avoid unsupported bitrate combinations on low-rate voice notes; channel count is preserved. Raising quality cannot recover detail already missing from a source.
+Audio estimates use the total known duration and target bitrate. Codec behavior and container overhead affect the actual file size. If duration is unknown, no numeric estimate is shown. For one video with a known duration, **Estimate Size…** encodes up to twelve seconds of temporary samples at the selected quality. It can differ from the full encode, especially when scenes vary. Moving the slider requires a fresh estimate. Estimates do not create an output file. Image outputs and video batches do not have a numeric estimate. Custom media profiles use 48 kHz audio to avoid unsupported bitrate combinations on low-rate voice notes. Channel layout depends on the [output format](#preservation-limits). Some formats mix surround sound down to stereo. Raising quality cannot recover detail already missing from a source.
 
 **Skip files already in target format** skips re-encoding even when custom quality is enabled. Turn it off to recompress an existing MP3/JPEG/etc. Manual conversions continue to keep originals. Folder rules retain their existing encoder defaults; these sliders apply to manual batches.
 
@@ -99,11 +109,11 @@ Use the stage buttons above the pieces to jump to Inbox, Match, Actions, Output 
 4. In the blue **IF** piece, choose **ALL** or **ANY** and add detected format/category or filename conditions. Recognition uses file content where possible. Filename tests are case-insensitive and include the original extension. **MATCH** follows the action stack; **NO MATCH** tries the next eligible enabled rule. If none matches, the file stays unchanged.
 5. Use **ADD AN ACTION BLOCK → Convert / Rename** to extend the purple/pink action stack. Drag a block's grip above or below another action to snap it into place, or use its **Move Up/Down** buttons. Actions run top to bottom. Rename accepts `{name}`, `{format}` and `{date}` without an extension. Each block shows a live filename illustration; `{format}` uses the format at that step, so renaming before converting can produce a different name. Preview a real file to check its actual plan. Sequential conversions support single-file results; companion bundles need one conversion block.
 6. In **SAVE**, choose an existing output folder outside every enabled watch folder. Results are direct files unless companion resources need one folder. Name collisions get numbered suffixes.
-7. Leave **Keep original in inbox** selected, or explicitly choose **Move original to archive** / **Send original to Trash** and check the acknowledgement. Archive folders must also stay outside watch folders. These actions happen only after successful publication and a source-integrity check; failure/cancellation/changed-source cases keep the original. GIS and document originals must be kept because they may have companion files. They also need a conversion block when routing to preserve those companions. Trash is recoverable through Finder. If a source name is replaced during a failed final action, the earlier original is retained in a hidden recovery folder; Activity identifies its full path. Copy that path into Finder’s Go → Go to Folder to recover it without replacing the new file.
+7. Leave **Keep original in inbox** selected, or explicitly choose **Move original to archive** / **Send original to Trash** and check the acknowledgement. Changing the policy or inbox requires fresh approval. Changing the archive folder also resets archive approval. Archive folders must also stay outside watch folders. These actions happen only after successful publication and a source-integrity check; failure/cancellation/changed-source cases keep the original. GIS and document originals must be kept because they may have companion files. They also need a conversion block when routing to preserve those companions. Trash is recoverable through Finder. If a source name is replaced during a failed final action, the earlier original is retained in a hidden recovery folder; Activity identifies its full path. Copy that path into Finder’s Go → Go to Folder to recover it without replacing the new file.
 8. Click **Preview a File…** and choose an inbox file. This only recognises it and shows a plan; it changes no files. Use **Cancel Preview** or **Escape** to stop it. Editing or switching a rule invalidates an in-progress test, so old results cannot appear as the current plan. Test previews also refuse linked/changed sources and unsafe document/GIS original actions. Use **View Preview Details…** for the full source/output/archive paths and original-file consequence, even when the summary is long. Editing invalidates completed details. Check the plan, turn on **Enable this rule after saving**, then click **Save Rule**.
 9. Add a new file to the inbox. **Activity** shows outcomes and offers **Reveal Output**. **Details…** opens the full selectable message, paths and recovery instructions. At most 200 local activity entries are retained.
 
-Rules run top to bottom: the first matching enabled rule handles each file. **Move Up/Down** changes priority. **Duplicate** creates a disabled copy. Rule edits take effect only after saving. When leaving an edited rule, choose **Save Changes**, **Keep Editing** or **Discard Changes**. Discard restores the saved rule; a failed save keeps the editor open. Saving changes to enabled rules, resuming or restarting establishes a fresh baseline: existing inbox files are ignored. **Run Existing Files…** becomes available when the watcher finishes its initial scan. It queues current files using the saved rules, including their original-file policy, and reports the actual accepted count. Requests respect the 1,000-file total queue capacity, skip already queued/running files, and prioritise files not yet handled during the current watching session. Run it again after completion to reach remaining files in larger inboxes. A conversion failure keeps the original and does not try a lower-priority rule. Pause persists across app restarts. Pausing ignores arrivals until resumed; it does not build a hidden backlog.
+Rules run top to bottom: the first matching enabled rule handles each file. **Move Up/Down** changes priority. **Duplicate** creates a disabled copy. Rule edits take effect only after saving. When leaving an edited rule, choose **Save Changes**, **Keep Editing** or **Discard Changes**. Discard restores the saved rule; a failed save keeps the editor open. Saving changes to enabled rules, resuming or restarting establishes a fresh baseline: files already present wait until they change or you explicitly run them. **Run Existing Files…** becomes available when the watcher finishes its initial scan. It queues current files using the saved rules, including their original-file policy, and reports the actual accepted count. Requests respect the 1,000-file total queue capacity, skip already queued/running files, and prioritise files not yet handled during the current watching session. Run it again after completion to reach remaining files in larger inboxes. A conversion failure keeps the original and does not try a lower-priority rule. Pause persists across app restarts. Pausing ignores arrivals until resumed; it does not build a hidden backlog.
 
 The menu bar icon offers **Open Converter**, **Folder Rules**, **Pause/Resume**, **Settings** and **Quit**. Closing the converter keeps enabled rules running. **Quit UltraConvert** stops watching and waits for an active automation conversion to cancel. Enable **Launch at login** in Settings if you want watching to resume when you sign in. A second UltraConvert instance can perform manual conversions but cannot run another watcher on the same rules.
 
@@ -115,19 +125,19 @@ The watcher uses native filesystem events. It has **no polling timer or conversi
 
 - **Skip files already in target format:** matching files stay at their original location and are recorded as skipped. They are not copied to the output folder.
 - Expand **Batch options** to choose whether to skip matches, open results, save reports or convert several files at once.
-- **Save a conversion report** is on by default. Turn it off before converting to skip writing the JSON report in either location. The app remembers the choice when a conversion starts. Use the queue to inspect results and right-click a failed file to copy its error details. This choice leaves earlier reports and folder rule activity in place. If a report cannot be saved, the app shows a warning and keeps completed outputs.
+- **Save a conversion report** is on by default. Turn it off before converting to skip writing the JSON report in either location. The app remembers the choice when a conversion starts. Use the queue to inspect results and right-click a failed file to copy its error details. This choice leaves earlier reports and folder rule activity in place. Check the report for local paths before sharing a destination folder. If a report cannot be saved, the app shows a warning and keeps completed outputs.
 - **1–4 files at a time:** converts that many files at once. Two is the default. Use one for large media or GIS inputs to reduce memory pressure; four can help batches of small files.
 - **Open results when finished:** reveals converted files for Convert Here, or opens the destination batch folder, after completion.
 - **File-row right-click:** choose a target through **Review Only Selected Files Here as → category → format**, reveal the original, reveal its converted result, copy file names or error details, or remove the selected rows from the queue. Removing rows keeps the files on disk.
 - **Retry Failed:** loads only failed files, recognises them again and lets you review formats/destination before another conversion.
-- **Cancel:** stops the current batch. Completed outputs and the partial batch report are retained.
+- **Cancel** stops the current batch. Closing the window or quitting during conversion asks whether to keep converting or cancel. Completed outputs and the partial batch report are retained.
 - **Report:** opens a read-only native window with per-file outcomes, full errors, preservation notes and file locations. **Copy Report** copies that readable text locally; redact paths before sharing it. **Reveal Report…** selects the original JSON report in Finder. Convert Here keeps reports under `~/Library/Application Support/UltraConvert/Reports/` to avoid cluttering your source folders. Destination batches keep `conversion-report.json` in their batch folder.
 - **File → Copy Result Summary:** copies counts for the last completed batch, without source paths.
 - **Help → Check Setup…:** checks installed engine versions, Python/GDAL imports, native icon tools and workflow files locally. It does not inspect your selected files, upload a report or confirm Finder's enable switches. **Copy Setup Report** is optional.
-- **Keyboard:** ⌘O adds files; ⌘Return converts here; ⇧⌘Return chooses a folder and converts. Ordinary Return activates Convert. ⌘Z / ⇧⌘Z undo/redo text edits; ⌘X cuts selected text; ⌘W closes the current window with its normal unsaved-change guard. Escape cancels the format chooser or an active rule test.
+- **Keyboard:** ⌘O adds files. In the converter, ⌘Return uses the displayed destination. ⇧⌘Return chooses a folder and converts. ⌘B expands or collapses Batch options. Ordinary Return activates Convert. ⌘Z / ⇧⌘Z undo/redo text edits; ⌘X cuts selected text; ⌘W closes the current window with its normal unsaved-change guard. Escape cancels the format chooser or an active rule test.
 - **Geospatial CRS:** enter the known input coordinate system, for example `EPSG:4326`, when required. Bare WKT needs a known CRS; do not guess one.
 
-File rows preview the source → target format. Unsupported and failed files have concise labels, with full diagnostics in their tooltip, Copy Error Details and Report. A skipped-only batch keeps Report available and hides Show Results.
+File rows preview the source → target format. Unsupported and failed files have concise labels, with details available by selecting a row and pressing Space or double-clicking the row. **Copy Error Details** copies the original diagnostic. A skipped-only batch keeps Report available and hides Show Results.
 
 The file queue and output-format list scroll independently. The conversion bar keeps progress, Convert, Cancel and completed-batch actions visible. Expand **Batch options** for less frequently used controls; the main area scrolls on smaller screens. File and folder pickers remember useful starting locations. On macOS 26+, the action bar uses native Liquid Glass; older systems use a native material fallback.
 
@@ -139,7 +149,7 @@ The file queue and output-format list scroll independently. The conversion bar k
 | `can't open file … install.py` | Terminal is in the wrong folder. Repeat the `cd ` + drag-folder step; the folder must contain `install.py`. |
 | App blocked by macOS, or prebuilt has the wrong architecture | Run `python3 install.py --build-from-source` in the release folder after installing Command Line Tools. Use the universal package when available; otherwise build from source on Intel. |
 | Quick Actions missing | Check both Finder switches above. Select files, not a directory or empty space. Reopen the Finder window; if still absent, quit UltraConvert and rerun its installer. The app's **Add Files** works independently of the menu. |
-| Missing runtime, engine, or GDAL import error | Run **Help → Check Setup…**. Quit the app and rerun `python3 install.py` from the current release/source folder. The installer provisions the matching Homebrew Python/GDAL environment. |
+| Missing runtime, engine, or GDAL import error | Run **Help → Check Setup…**. Quit the app, then [repair the Homebrew runtime or rerun the manual installer](INSTALL.md#repair-the-conversion-tools). |
 | Permission denied for output/source folder | Choose a folder you can access with the native picker. Check the named requester in macOS **Files & Folders** permissions if you denied its prompt. |
 | Folder rule did not run | Check enabled/saved state, Pause status and Activity. Only new/changed arrivals run by default; use Run Existing Files for older files. Input/output/archive folders must remain available. |
 | Original action failed after conversion | The output is kept and the original is restored when possible. Activity gives a recovery path if its earlier name is occupied; hover/copy the full details and use Finder’s Go to Folder. |
@@ -186,7 +196,22 @@ Every listed entry passed a representative encode/decode round trip. Conversions
 
 ## Command line
 
-Optional: use the installed runtime so GDAL and the pinned parsers are available. These examples assume you are in the folder containing your source files:
+Start in the folder containing your source files. Replace the examples with your filenames. Quoting paths keeps spaces intact. The `--` separates filenames from options.
+
+### Homebrew
+
+The runtime installs `ultraconvert-engine`. The first command only checks the input. The others create new files.
+
+```sh
+ultraconvert-engine --inspect -- "photo.png"
+ultraconvert-engine --here --to webp -- "photo.png" "another.jpg"
+ultraconvert-engine --output "$HOME/Downloads" --to opus -- "clip.mp4" "tone.wav"
+ultraconvert-engine --here --jobs 2 --skip-same --to yaml -- "settings.json"
+```
+
+### Manual installer
+
+Use the installed Python environment so GDAL and the pinned parsers are available.
 
 ```sh
 UC_PY="$HOME/Library/Application Support/UltraConvert/.venv/bin/python"

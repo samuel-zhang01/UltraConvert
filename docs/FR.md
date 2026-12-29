@@ -1,41 +1,85 @@
-# Utiliser UltraConvert en français
+# UltraConvert sur Mac
 
-UltraConvert convertit vos fichiers sur votre Mac. Pour une première conversion, vous pouvez utiliser la fenêtre principale sans configurer le Finder ni les règles de dossier.
+Convertissez une photo et un enregistrement en une seule fois. Les conversions se font sur votre Mac, sans compte ni envoi de fichiers. En mode manuel, les originaux restent en place.
+
+[Installer](#installer-lapp) · [Premier essai](#convertir-un-fichier) · [Finder](#depuis-le-finder) · [Règles](#automatiser-un-dossier) · [English](../README.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/converter-fr-dark.png">
+  <img src="images/converter-fr.png" alt="Deux fichiers dans la liste, avec les formats WebP pour l’image et MP3 pour l’enregistrement. Les résultats seront placés à côté des originaux.">
+</picture>
 
 ## Installer l’app
 
-Si [Homebrew](https://brew.sh/fr/) est installé, ouvrez Terminal et exécutez les commandes suivantes.
+L’app nécessite macOS 13 ou une version ultérieure. Certains outils peuvent exiger une version plus récente. Les tests ont été réalisés sur un Mac avec puce Apple. La version Intel reste à vérifier sur un Mac Intel.
+
+Si [Homebrew](https://brew.sh/fr/) est installé, ouvrez Terminal et exécutez ces commandes. Le premier téléchargement inclut les outils de conversion et peut prendre quelques minutes.
 
 ```sh
 brew tap samuel-zhang01/ultraconvert
 brew install --cask samuel-zhang01/ultraconvert/ultraconvert
+open -a UltraConvert
 ```
 
-Ouvrez UltraConvert depuis le dossier Applications. Pour une installation manuelle, suivez le [guide du programme d’installation](../README.md#manual-installer). Conservez tous les fichiers du dossier extrait. Les outils de conversion sont installés séparément.
+Vous préférez le [programme d’installation](https://github.com/samuel-zhang01/UltraConvert/releases/latest) ? Téléchargez le ZIP complet **`UltraConvert-VERSION-macos-universal.zip`**. Le numéro de version remplace `VERSION`. Le fichier contenant `-update-` est réservé aux mises à jour. Décompressez l’archive, gardez tous les fichiers ensemble et lancez `python3 install.py` dans le dossier extrait. Homebrew est également nécessaire. [Instructions détaillées en anglais](INSTALL.md#manual-installer)
 
 ## Choisir la langue
 
-L’app suit les préférences de macOS. Pour utiliser le français uniquement dans UltraConvert, ouvrez **Réglages Système → Général → Langue et région → Applications**. Cliquez sur **+**, choisissez **UltraConvert**, puis **Français**. Relancez l’app. Les règles et les destinations enregistrées restent les mêmes.
-
-![Conversion de WAV en MP3 avec le réglage de qualité et la taille estimée](images/converter-fr.png)
+L’app suit les préférences de macOS. Pour utiliser le français uniquement dans UltraConvert, ouvrez **Réglages Système → Général → Langue et région → Applications**. Cliquez sur **+**, choisissez **UltraConvert**, puis **Français**. Relancez l’app. Vos règles et vos destinations restent inchangées.
 
 ## Convertir un fichier
 
-1. Cliquez sur **Ajouter…** ou déposez des fichiers dans la fenêtre.
-2. Choisissez un format pour chaque catégorie. Pour un fichier WAV, sélectionnez par exemple MP3. L’option **Qualité personnalisée** permet d’ajuster la taille et la qualité. La taille affichée est une estimation.
-3. Choisissez **À côté des originaux** pour enregistrer chaque résultat près du fichier source. Pour enregistrer le lot dans un autre dossier, cliquez sur **Choisir…**. Le bouton **Par défaut** mémorise ce dossier pour les prochains lots. Vous le retrouverez sous **Dossier enregistré**.
-4. Vérifiez la destination et cliquez sur **Convertir**. Cliquez ensuite sur **Résultats** pour retrouver les fichiers. En cas d’échec, cliquez sur **Rapport** pour en connaître la raison.
+1. Dans **Premiers pas**, cliquez sur **Ajouter…** (⌘O). Vous pouvez aussi cliquer sur **Terminé**, puis déposer des fichiers dans la liste. Pour reproduire l’exemple, enregistrez [Tone.wav](https://raw.githubusercontent.com/samuel-zhang01/UltraConvert/main/examples/Tone.wav) et [Colour.png](https://raw.githubusercontent.com/samuel-zhang01/UltraConvert/main/examples/Colour.png) sur votre Mac.
+2. Choisissez un format pour chaque catégorie. Essayez **MP3** pour le son et **WebP** pour l’image. Le menu **Vérifier les formats** permet de passer directement à une catégorie. Dans l’exemple, seule la qualité audio est personnalisée (192 kbit/s).
+3. Sous **Destination**, choisissez **À côté des originaux**. Vérifiez le récapitulatif au bas de la fenêtre. Pour ces deux fichiers, cliquez sur **Convertir 2 fichiers** (⌘Retour), puis sur **Résultats**. Le Finder affiche `Tone.mp3` et `Colour.webp`. Si un nom existe déjà, l’app ajoute un numéro.
 
-**Effacer** vide la liste sans supprimer les fichiers du Mac. **Retirer la sélection** enlève seulement les éléments sélectionnés. Une conversion manuelle conserve les originaux. Les règles de dossier peuvent déplacer les originaux si vous activez cette option. Testez d’abord une règle sur une copie.
+**Choisir un dossier…** place le lot dans un nouveau sous-dossier à cet emplacement. Cliquez sur **Définir par défaut** pour retrouver ce choix sous **Dossier par défaut**. Si vous partagez le dossier complet, vérifiez le rapport, qui peut contenir les chemins des originaux. **Vérifier la destination** vous ramène à l’étape 3.
+
+**Vider la liste** et **Retirer la sélection** conservent les fichiers sur le disque. En cas d’erreur, **Rétablir la liste** reste disponible jusqu’au prochain ajout. L’app vérifie à nouveau les fichiers. Pour revoir le guide, choisissez **Aide → Premiers pas…**. Utilisez ⌘1 à ⌘4 pour changer de rubrique et ⌘I pour afficher les conseils.
+
+![Le guide Premiers pas explique les trois étapes de la conversion manuelle](images/getting-started-fr.png)
 
 ## Ajuster la qualité et la taille
 
-Pour un MP3, activez **Qualité personnalisée** et déplacez le curseur. L’estimation dépend de la durée et du débit audio. Pour une seule vidéo, cliquez sur **Estimer la taille…**. Après avoir déplacé le curseur, cliquez sur **Réestimer…**. Le résultat réel dépend des scènes de la vidéo. Pour les images, aucune taille estimée ne s’affiche.
+Pour un MP3, activez **Qualité personnalisée** et déplacez le curseur. L’estimation dépend de la durée et du débit audio. Pour une seule vidéo compatible, cliquez sur **Estimer la taille…** puis sur **Réestimer…** après chaque réglage. La taille réelle dépend des scènes. Pour les images, aucune estimation ne s’affiche.
 
 ## Depuis le Finder
 
-Faites un clic secondaire sur un ou plusieurs fichiers et choisissez **Services → Convertir ici avec UltraConvert — Choisir le format…**. Choisissez la catégorie et le format, puis cliquez sur **Vérifier la conversion**. Vérifiez la destination dans l’app avant de cliquer sur **Convertir**.
+Faites un clic secondaire sur les fichiers, puis choisissez **Services → Convertir ici avec UltraConvert — Choisir le format…**. Choisissez la catégorie et le format, puis cliquez sur **Vérifier la conversion**. L’app vérifie la compatibilité. Vous pouvez encore modifier vos choix avant de cliquer sur **Convertir**.
 
-Les deux actions rapides d’Automator conservent leurs noms anglais. Certains messages des outils de conversion et les anciennes entrées de l’historique peuvent également apparaître en anglais.
+<p align="center"><img width="600" src="images/finder-picker-fr.png" alt="Sélection du format MP4 dans la catégorie Vidéo"></p>
+
+Les deux actions rapides gardent leurs noms anglais. **Convert Here with UltraConvert** place les résultats à côté des originaux. **Convert to Destination with UltraConvert** utilise le dossier par défaut.
+
+Si une commande manque, ouvrez **Réglages → Finder** dans l’app. Cliquez sur **Installer ou réparer** pour les actions rapides ou sur **Actualiser les raccourcis** pour les services. Dans Réglages Système, activez les actions dans les extensions du Finder ou les services dans **Clavier → Raccourcis clavier → Services**.
+
+## Automatiser un dossier
+
+![Une règle convertit un enregistrement en MP3, renomme le résultat et le place dans un dossier séparé](images/folder-actions-fr.png)
+
+1. Dans **Règles de dossier**, choisissez **＋ Nouvelle règle… → Audio → MP3**. Sélectionnez un dossier d’entrée et un dossier de sortie situé en dehors de tous les dossiers surveillés.
+2. Gardez les originaux dans le dossier d’entrée. Pour obtenir `Entretien-mp3.mp3` à partir d’`Entretien.wav`, ajoutez une action de renommage après la conversion et saisissez `{name}-{format}`.
+3. Cliquez sur **Tester un fichier…** pour vérifier le résultat prévu sans rien modifier. En haut de la règle, cochez **Activer cette règle après l’enregistrement**, puis cliquez sur **Enregistrer**. Après l’analyse initiale, ajoutez une copie d’un enregistrement et consultez **Activité**.
+
+Seuls les fichiers nouveaux ou modifiés sont traités automatiquement. **Traiter les fichiers existants…** applique les règles actives aux fichiers déjà présents. Vérifiez d’abord le sort des originaux. L’archivage et la mise à la corbeille nécessitent chacun votre accord. Si un original manque, ouvrez **Activité → Détails…** et vérifiez le dossier d’entrée, le dossier d’archives et la corbeille.
+
+Fermer la fenêtre laisse les règles actives. Quitter l’app arrête la surveillance. Pour démarrer discrètement, activez **Lancer à l’ouverture de session** et **Démarrer sans fenêtre à l’ouverture de session** dans **Réglages → Général**. Utilisez **Ouvrir le convertisseur** dans la barre des menus.
+
+## Résoudre un problème
+
+- Si tous les fichiers sont déjà au format choisi, changez de format ou désactivez **Ignorer les fichiers déjà au format choisi** dans **Options du lot** (⌘B).
+- En cas d’échec, sélectionnez la ligne et appuyez sur la barre d’espace pour lire le détail. Cliquez sur **Réessayer** pour vérifier les fichiers en échec avant de relancer la conversion.
+- Les rapports peuvent contenir des chemins locaux. Désactivez **Enregistrer un rapport de conversion** dans **Options du lot** si vous préférez. Certains diagnostics techniques et des entrées d’historique antérieures peuvent rester en anglais.
+- Si un outil manque, choisissez **Aide → Vérifier la configuration…**. [Installation et réparation](INSTALL.md#repair-the-conversion-tools)
+
+## Mettre à jour
+
+Utilisez le menu **UltraConvert** pour rechercher les mises à jour de l’app. Pour mettre à jour l’app et ses outils avec Homebrew, terminez les conversions, enregistrez les règles et quittez l’app. Lancez ensuite ces commandes dans l’ordre.
+
+```sh
+brew update
+brew upgrade samuel-zhang01/ultraconvert/ultraconvert-runtime
+brew upgrade --cask --greedy samuel-zhang01/ultraconvert/ultraconvert
+```
 
 [Guide complet en anglais](USAGE.md) · [Versions et téléchargements](https://github.com/samuel-zhang01/UltraConvert/releases/latest)

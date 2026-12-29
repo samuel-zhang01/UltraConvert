@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0 — 2026-12-29
+
+- Align the four Getting Started topics with the converter, Finder, Folder Rules and Settings. Add keyboard navigation including French number-row shortcuts.
+- Add Review formats for mixed batches, Undo Clear with fresh inspection, Space for detailed errors and ⌘B for Batch options. Keep ⌘Return on the displayed destination. Ask before cancelling a conversion on close or quit.
+- Disclose local paths in destination reports and preserve custom destinations after relaunch. Reject oversized Finder requests without replacing an existing queue.
+- Require fresh consent when changing how a rule handles originals. Keep unsaved edits visible, focus new blocks and explain the effects of processing existing files.
+- Improve French instructions, setup checks, warnings and result dates. Preserve original diagnostics for copying and keep stored reports unchanged.
+- Refresh the [English](README.md) and [French](docs/FR.md) guides with native app screenshots and sample files.
+
 ## 2.0.0 — 2026-12-29
 
 - Added English and French app resources, localized Finder Services and a [French guide](docs/FR.md). Folder rules, format identifiers and preferences work across language changes.
