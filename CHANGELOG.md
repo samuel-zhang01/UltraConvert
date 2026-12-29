@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.0 · Unreleased
+## 2.3.0 — 2026-12-29
 
 - Export PDF pages and selectable text, create PDFs from images or UTF-8 text and convert plain text to and from document formats. Add Poppler to setup checks.
 - Choose a video codec, resolution limit, frame-rate ceiling, encoding speed and audio for MP4, MOV, M4V and MKV. Keep video choices on retry. Estimate a single image or video at the default quality.

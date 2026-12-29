@@ -23,7 +23,7 @@ Convert audio, video, images, PDFs, documents, maps and data locally on your Mac
 
 UltraConvert is a native Mac app built with Swift and AppKit. It checks the files you add and shows compatible choices for each category. Conversion runs on your Mac without an account, file uploads or telemetry. Finder shortcuts and folder rules are optional.
 
-> **Development preview · 2.3.0** — The new PDF tools, advanced video settings and Live Activities described here are in the source build. The [latest published release](https://github.com/samuel-zhang01/UltraConvert/releases/latest) may have different controls.
+> **[New in 2.3.0](https://github.com/samuel-zhang01/UltraConvert/releases/tag/v2.3.0)** · Export PDF pages, fine-tune videos and follow queue progress outside the app. After an in-app update, use **Help → Check Setup…** to check for [PDF tools](docs/INSTALL.md#pdf-tools).
 
 ## Install
 
