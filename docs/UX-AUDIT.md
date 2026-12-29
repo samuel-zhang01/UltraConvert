@@ -6,10 +6,12 @@ Four independent reviewers graded the app, onboarding, localization and illustra
 | --- | ---: | ---: | --- |
 | Converter and rule editor | 8.6 | 9.7 | Clear and restore, mixed-format navigation, text contrast, keyboard focus, original-file consent and compact layouts |
 | First-use guide | 9.3 | 9.9 | Report disclosure, explicit drop instructions and French number-row shortcuts |
-| Localization | 9.0 | 9.6 | English 9.7, French 9.5. Checked translated warnings, dates, terminology, menu names and screenshots |
+| Localization | 9.0 | EN 9.8 · FR 9.7 | Checked warnings, dates, terminology, Finder commands, archive and GPX errors, and screenshots with active controls |
 | Illustrated documentation | 8.8 | 9.6 | Full installer name, sample files, command-line examples, visible controls and neutral report paths |
 
 The [converter](images/converter.png), [French converter](images/converter-fr.png), [guide](images/getting-started.png) and [rules](images/folder-actions.png) are native AppKit windows with example data. The reviewers saw active and inactive windows. All published screenshots for this version were recaptured with active controls on macOS 27. No physical French keyboard, spoken VoiceOver session, Intel hardware or moderated user study was available.
+
+The [2.1.0 verification record](../evidence/releases/2.1.0.json) covers the local tests, public downloads and Homebrew upgrade. After upgrading, we opened all four Getting Started topics and verified that each showed its corresponding action.
 
 ## What changed after review
 
