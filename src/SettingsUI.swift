@@ -13,7 +13,7 @@ enum SettingsPane: String, CaseIterable {
 /// System preference-style navigation, with ordinary opaque content surfaces.
 /// Only the native window toolbar uses the system's navigation material.
 final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
-    static let actionWidth: CGFloat = 192
+    static let minimumActionWidth: CGFloat = 192
     let preferences: UserDefaults
     let login: any LoginService
     let registerFinder: () throws -> Void
@@ -55,6 +55,15 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         pin(host, in: panel.contentView!, inset: 0)
         host.widthAnchor.constraint(greaterThanOrEqualToConstant: 600).isActive = true
         buildGeneral(); buildUpdates(); buildFinder()
+        // Keep all panes aligned to the longest title. Reserve room for the
+        // wrapping description even at the minimum window size.
+        if let column = actionButtons.first {
+            column.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumActionWidth).isActive = true
+            column.widthAnchor.constraint(lessThanOrEqualToConstant: 280).isActive = true
+            for button in actionButtons.dropFirst() {
+                button.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            }
+        }
         updates?.onChange = { [weak self] in self?.refreshUpdates() }
         refresh()
         selectPane(SettingsPane(rawValue: preferences.string(forKey: "settingsPane") ?? "") ?? .general, animated: false)
@@ -139,7 +148,6 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         button.target = self; button.bezelStyle = .rounded; button.font = .systemFont(ofSize: 13)
         if let symbol { button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil); button.imagePosition = .imageLeading }
         button.setAccessibilityLabel(button.title)
-        button.widthAnchor.constraint(equalToConstant: Self.actionWidth).isActive = true
         button.heightAnchor.constraint(equalToConstant: 28).isActive = true
         actionButtons.append(button)
     }
@@ -147,7 +155,8 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         let description = note(text); description.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         description.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let row = NSStackView(views: [description, button]); row.alignment = .centerY; row.spacing = 20; row.distribution = .fill
-        button.setContentHuggingPriority(.required, for: .horizontal); button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        button.setContentCompressionResistancePriority(.init(751), for: .horizontal)
         add(row, to: stack)
         button.trailingAnchor.constraint(equalTo: row.trailingAnchor).isActive = true
     }
@@ -162,8 +171,8 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         let background = card("Folder rules", symbol: "square.stack.3d.up", in: body)
         add(note("Enabled rules keep working when the converter window closes. Quit UltraConvert to stop watching."), to: background)
         legacyDisclosure.setButtonType(.pushOnPushOff); legacyDisclosure.isBordered = false
-        legacyDisclosure.alignment = .left; legacyDisclosure.font = .systemFont(ofSize: 13)
-        legacyDisclosure.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil); legacyDisclosure.imagePosition = .imageLeading
+        legacyDisclosure.alignment = .natural; legacyDisclosure.font = .systemFont(ofSize: 13)
+        legacyDisclosure.image = NSImage(systemSymbolName: "chevron.forward", accessibilityDescription: nil); legacyDisclosure.imagePosition = .imageLeading
         legacyDisclosure.title = "Folder-rule startup"; legacyDisclosure.target = self; legacyDisclosure.action = #selector(toggleLegacyStartup)
         legacyDisclosure.setAccessibilityLabel("Folder-rule startup options")
         add(legacyDisclosure, to: background)
@@ -232,7 +241,7 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
     }
     @objc func toggleLegacyStartup() {
         InterfaceMotion.layout(host) { legacyBody.isHidden = legacyDisclosure.state != .on }
-        legacyDisclosure.image = NSImage(systemSymbolName: legacyBody.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)
+        legacyDisclosure.image = NSImage(systemSymbolName: legacyBody.isHidden ? "chevron.forward" : "chevron.down", accessibilityDescription: nil)
         if !legacyBody.isHidden { InterfaceMotion.reveal(legacyBody) }
     }
     @objc func changeMinimizedPreference() { preferences.set(minimizedToggle.state == .on, forKey: StartupPolicy.minimizeAtLoginKey) }

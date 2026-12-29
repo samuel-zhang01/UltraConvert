@@ -225,7 +225,8 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         location.addItems(withTitles: ["Beside source files", "Saved destination", "Choose destination…"])
         location.target = self; location.action = #selector(locationChanged)
         location.setAccessibilityLabel("Output location")
-        location.widthAnchor.constraint(equalToConstant: 200).isActive = true
+        location.widthAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        location.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         styleButton(destination, symbol: "folder", action: #selector(pickDestination))
         styleButton(saveDefault, symbol: "pin", action: #selector(saveDefaultFolder))
         let row = NSStackView(views: [uiSymbol("folder", size: 18), uiLabel("3. Save to", size: 14, weight: .semibold), location, NSView(), destination, saveDefault])

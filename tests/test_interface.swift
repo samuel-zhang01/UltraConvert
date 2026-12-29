@@ -72,6 +72,18 @@ struct InterfaceSmoke {
                 precondition(!app.crsLabel.isHidden && app.crsLabel.stringValue.contains("Geospatial"))
             }
         }
+        let originalTitles = app.location.itemTitles
+        app.location.removeAllItems()
+        app.location.addItems(withTitles: ["À côté des fichiers d’origine", "Dossier de destination enregistré", "Choisir la destination…"])
+        app.window.setContentSize(NSSize(width: 760, height: 570))
+        app.window.contentView!.layoutSubtreeIfNeeded()
+        precondition(app.location.intrinsicContentSize.width > 200)
+        for control in [app.location, app.destination, app.saveDefault] {
+            precondition(control.frame.width + 1 >= control.intrinsicContentSize.width)
+        }
+        app.location.removeAllItems()
+        app.location.addItems(withTitles: originalTitles)
+        app.refreshDestination()
         app.optionsDisclosure.state = .on
         app.toggleOptions()
         app.window.setFrame(NSRect(origin: app.window.frame.origin, size: app.window.minSize), display: false)

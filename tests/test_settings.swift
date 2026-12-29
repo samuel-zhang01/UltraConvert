@@ -70,12 +70,14 @@ final class SettingsTestUpdates: UpdateManaging {
                     expect(window.toolbar?.selectedItemIdentifier == pane.identifier)
                     expect(settings.paneScrolls.filter { !$0.value.isHidden }.count == 1)
                     for button in settings.actionButtons where !button.isHiddenOrHasHiddenAncestor {
-                        expect(abs(button.frame.width - IntegrationSettings.actionWidth) < 0.5, "Uniform action width")
+                        expect(abs(button.frame.width - IntegrationSettings.minimumActionWidth) < 0.5, "Uniform action width")
                         expect(abs(button.frame.height - 28) < 0.5, "Uniform action height")
                         expect(button.intrinsicContentSize.width <= button.frame.width + 1, "Action text cannot be clipped: \(button.title)")
                         let rect = button.convert(button.bounds, to: canvas)
                         expect(rect.minX >= 0 && rect.maxX <= canvas.bounds.width + 0.5)
-                        expect(abs(rect.maxX - (canvas.bounds.width - 40)) < 1, "Action buttons must share the trailing column")
+                        let trailingInset = canvas.userInterfaceLayoutDirection == .rightToLeft
+                            ? rect.minX : canvas.bounds.width - rect.maxX
+                        expect(abs(trailingInset - 40) < 1, "Action buttons must share the trailing column")
                         expect(button.accessibilityLabel() == button.title)
                     }
                     for label in descendants(canvas, as: NSTextField.self) where !label.isHiddenOrHasHiddenAncestor {
@@ -90,7 +92,23 @@ final class SettingsTestUpdates: UpdateManaging {
                 }
             }
         }
+        // A long translation in one pane must preserve the common action column in every pane.
+        let originalTitle = settings.updateNow.title
+        settings.updateNow.title = "Rechercher des mises à jour…"
+        let expected = settings.updateNow.intrinsicContentSize.width
+        expect(expected > IntegrationSettings.minimumActionWidth)
+        window.setContentSize(NSSize(width: 600, height: 500))
+        for pane in SettingsPane.allCases {
+            settings.selectPane(pane, animated: false)
+            window.contentView!.layoutSubtreeIfNeeded()
+            for button in settings.actionButtons where !button.isHiddenOrHasHiddenAncestor {
+                expect(abs(button.frame.width - expected) <= 1, "Localized actions stay aligned without clipping")
+            }
+        }
+        settings.updateNow.title = originalTitle
         settings.selectPane(.general, animated: false)
+        window.contentView!.layoutSubtreeIfNeeded()
+        expect(abs(settings.updateNow.frame.width - IntegrationSettings.minimumActionWidth) < 0.5, "Short titles restore the compact column")
         settings.legacyDisclosure.state = .on; settings.toggleLegacyStartup(); expect(!settings.legacyBody.isHidden)
         settings.legacyDisclosure.state = .off; settings.toggleLegacyStartup(); expect(settings.legacyBody.isHidden)
         settings.selectPane(.finder, animated: false)
