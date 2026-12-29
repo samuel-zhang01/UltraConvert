@@ -14,8 +14,9 @@ struct ConversionReportDocument {
     let problems: Int
     let availableReports: [URL]
     var summary: String {
-        guard reportsRead > 0 else { return "Report unavailable" }
-        return "\(converted) converted · \(skipped) skipped · \(failed) failed" + (problems > 0 ? " · \(problems) report(s) need attention" : "")
+        guard reportsRead > 0 else { return L("Report unavailable") }
+        return L("%ld converted · %ld skipped · %ld failed", converted, skipped, failed)
+            + (problems > 0 ? L(" · %ld report(s) need attention", problems) : "")
     }
 
     static func load(_ urls: [URL], maximumBytes: Int = maximumBytes) -> ConversionReportDocument {
@@ -24,7 +25,7 @@ struct ConversionReportDocument {
         var sections: [String] = [], available: [URL] = []
         var converted = 0, skipped = 0, failed = 0, reportsRead = 0, problems = 0, consumed = 0, resultCount = 0
         if reports.isEmpty {
-            sections.append("No conversion report is available yet. Convert a batch first, then open Report to review its results.")
+            sections.append(L("No conversion report is available yet. Convert a batch first, then open Report to review its results."))
         }
         for url in reports.prefix(1_000) {
             do {
@@ -40,23 +41,23 @@ struct ConversionReportDocument {
                     let isSkipped = boolean(result["skipped"]) ?? false
                     let name = result["name"] as? String ?? URL(fileURLWithPath: path).lastPathComponent
                     let state: String
-                    if !success { state = "Failed"; localFailed += 1 }
-                    else if isSkipped { state = "Skipped"; localSkipped += 1 }
-                    else { state = "Converted"; localConverted += 1 }
-                    var lines = ["\(index + 1). \(name) — \(state)", "Original: " + path]
+                    if !success { state = L("Failed"); localFailed += 1 }
+                    else if isSkipped { state = L("Skipped"); localSkipped += 1 }
+                    else { state = L("Converted"); localConverted += 1 }
+                    var lines = ["\(index + 1). \(name) — \(state)", L("Original: %@", path)]
                     if let source = result["format"] as? String, let target = result["target"] as? String {
-                        lines.append("Format: " + source.uppercased() + " → " + target.uppercased())
+                        lines.append(L("Format: %@ → %@", source.uppercased(), target.uppercased()))
                     }
-                    if let output = result["output"] as? String, !output.isEmpty { lines.append("Output: " + output) }
-                    if let error = result["error"] as? String, !error.isEmpty { lines.append("Error: " + error) }
-                    else if !success { lines.append("No further error details were recorded.") }
-                    if let notes = result["notes"] as? [String], !notes.isEmpty { lines.append("Notes:\n" + notes.map { "• " + $0 }.joined(separator: "\n")) }
+                    if let output = result["output"] as? String, !output.isEmpty { lines.append(L("Output: %@", output)) }
+                    if let error = result["error"] as? String, !error.isEmpty { lines.append(L("Error: %@", error)) }
+                    else if !success { lines.append(L("No further error details were recorded.")) }
+                    if let notes = result["notes"] as? [String], !notes.isEmpty { lines.append(L("Notes:\n") + notes.map { "• " + $0 }.joined(separator: "\n")) }
                     entries.append(lines.joined(separator: "\n"))
                 }
-                var heading = "\(localConverted) converted · \(localSkipped) skipped · \(localFailed) failed"
-                if let date = object["date"] as? String { heading += "\nDate: " + date }
-                if boolean(object["cancelled"]) == true { heading += "\nThis batch was cancelled. Completed results are listed below." }
-                sections.append(heading + "\nReport: " + url.path + "\n\n" + (entries.isEmpty ? "No file results were recorded." : entries.joined(separator: "\n\n")))
+                var heading = L("%ld converted · %ld skipped · %ld failed", localConverted, localSkipped, localFailed)
+                if let date = object["date"] as? String { heading += L("\nDate: %@", date) }
+                if boolean(object[L("cancelled")]) == true { heading += "\nThis batch was cancelled. Completed results are listed below." }
+                sections.append(heading + L("\nReport: %@", url.path) + "\n\n" + (entries.isEmpty ? L("No file results were recorded.") : entries.joined(separator: "\n\n")))
                 converted += localConverted; skipped += localSkipped; failed += localFailed; reportsRead += 1; resultCount += results.count
             } catch {
                 problems += 1
@@ -65,11 +66,11 @@ struct ConversionReportDocument {
                     detail = known.message
                     if case .tooLarge = known { available.append(url) }
                 }
-                else { detail = "This file is not a readable UltraConvert report. It may be incomplete or damaged." }
-                sections.append("Report needs attention\n" + url.path + "\n" + detail + "\nYour files and completed conversions have not been changed by opening this report.")
+                else { detail = L("This file is not a readable UltraConvert report. It may be incomplete or damaged.") }
+                sections.append(L("Report needs attention\n%@\n%@\nYour files and completed conversions have not been changed by opening this report.", url.path, detail))
             }
         }
-        if reports.count > 1_000 { problems += 1; sections.append("Only the first 1,000 report files were read. Reveal the reports in Finder to inspect the remaining files.") }
+        if reports.count > 1_000 { problems += 1; sections.append(L("Only the first 1,000 report files were read. Reveal the reports in Finder to inspect the remaining files.")) }
         return ConversionReportDocument(text: sections.joined(separator: "\n\n────────────────────\n\n"), converted: converted, skipped: skipped, failed: failed, reportsRead: reportsRead, problems: problems, availableReports: available)
     }
 
@@ -81,10 +82,10 @@ struct ConversionReportDocument {
         case unavailable, tooLarge, tooManyResults, malformed
         var message: String {
             switch self {
-            case .unavailable: return "The report was moved, removed or cannot be read. Use Show Results to find any completed outputs."
-            case .tooLarge: return "The report exceeds the 16 MiB combined reading limit. Reveal it in Finder to inspect it with a text editor."
-            case .tooManyResults: return "The reports exceed UltraConvert’s 1,000-file batch limit. Reveal the report files in Finder to inspect the remaining results."
-            case .malformed: return "This file is not a readable UltraConvert report. It may be incomplete or damaged."
+            case .unavailable: return L("The report was moved, removed or cannot be read. Use Show Results to find any completed outputs.")
+            case .tooLarge: return L("The report exceeds the 16 MiB combined reading limit. Reveal it in Finder to inspect it with a text editor.")
+            case .tooManyResults: return L("The reports exceed UltraConvert’s 1,000-file batch limit. Reveal the report files in Finder to inspect the remaining results.")
+            case .malformed: return L("This file is not a readable UltraConvert report. It may be incomplete or damaged.")
             }
         }
     }
@@ -107,36 +108,37 @@ struct ConversionReportDocument {
 }
 
 final class ConversionReportWindow: NSWindowController, NSWindowDelegate {
-    let summary = uiLabel("Reading local reports…", size: 13, weight: .medium)
+    let summary = uiLabel(L("Reading local reports…"), size: 13, weight: .medium)
     let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 680, height: 360))
-    let reveal = RuleButton("Reveal Report…", action: {})
-    let copy = RuleButton("Copy Report", action: {})
-    let done = RuleButton("Done", action: {})
+    let reveal = RuleButton(L("Reveal Report…"), action: {})
+    let copy = RuleButton(L("Copy Report"), action: {})
+    let done = RuleButton(L("Done"), action: {})
     private(set) var reportDocument: ConversionReportDocument?
     private var loadID = UUID()
 
     init(reports: [URL], document: ConversionReportDocument? = nil) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 560), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = "Conversion Report — UltraConvert"; window.isReleasedWhenClosed = false
+        window.title = L("Conversion Report — UltraConvert"); window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 600, height: 400)
         super.init(window: window); window.delegate = self
-        let heading = uiLabel("Conversion report", size: 22, weight: .semibold)
-        let note = uiLabel("Read-only results. Opening or copying this report changes no files and sends nothing.", size: 13, color: .secondaryLabelColor)
+        let heading = uiLabel(L("Conversion report"), size: 22, weight: .semibold)
+        let note = uiLabel(L("Read-only results. Opening or copying this report changes no files and sends nothing."), size: 13, color: .secondaryLabelColor)
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.borderType = .bezelBorder
-        text.string = "Reading your local conversion reports…"; text.isEditable = false; text.isSelectable = true; text.isRichText = false
+        text.string = L("Reading your local conversion reports…"); text.isEditable = false; text.isSelectable = true; text.isRichText = false
         text.font = .systemFont(ofSize: 13); text.textContainerInset = NSSize(width: 12, height: 12)
         text.isVerticallyResizable = true; text.isHorizontallyResizable = false; text.autoresizingMask = [.width]
         text.minSize = .zero; text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         text.textContainer?.widthTracksTextView = true; text.textContainer?.containerSize = NSSize(width: 680, height: CGFloat.greatestFiniteMagnitude)
-        text.setAccessibilityLabel("Complete conversion results, errors, notes and file locations"); scroll.documentView = text
-        reveal.setAccessibilityLabel("Reveal report files in Finder"); reveal.isEnabled = false
+        text.setAccessibilityLabel(L("Complete conversion results, errors, notes and file locations")); scroll.documentView = text
+        reveal.setAccessibilityLabel(L("Reveal report files in Finder")); reveal.isEnabled = false
         reveal.invoke = { [weak self] in guard let urls = self?.reportDocument?.availableReports, !urls.isEmpty else { return }; NSWorkspace.shared.activateFileViewerSelecting(Array(urls.prefix(8))) }
         copy.isEnabled = false
-        copy.setAccessibilityLabel("Copy readable conversion report")
+        copy.setAccessibilityLabel(L("Copy readable conversion report"))
         copy.invoke = { [weak self] in
             guard let self, let report = self.reportDocument else { return }
-            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(report.text, forType: .string)
-            self.summary.stringValue = report.summary + " · copied to clipboard"
+            NSPasteboard.general.clearContents()
+            let copied = NSPasteboard.general.setString(report.text, forType: .string)
+            self.summary.stringValue = report.summary + (copied ? L(" · copied to clipboard") : L(" · copy failed"))
         }
         done.invoke = { [weak window] in window?.performClose(nil) }; done.keyEquivalent = "\u{1b}"; done.keyEquivalentModifierMask = []
         let footer = NSStackView(views: [reveal, copy, NSView(), done]); footer.spacing = 8

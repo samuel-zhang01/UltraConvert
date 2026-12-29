@@ -4,6 +4,21 @@ import AppKit
 enum StartupPolicy {
     static let minimizeAtLoginKey = "startMinimizedAtLogin"
 
+    /// Cocoa launch options can precede the file arguments. A name after the
+    /// explicit separator is always a file, even when it resembles a flag.
+    static func fileArguments(_ arguments: [String]) -> [String] {
+        var remaining = arguments[...]
+        while let option = remaining.first {
+            if option.hasPrefix("-psn_") {
+                remaining = remaining.dropFirst()
+            } else if ["-AppleLanguages", "-AppleLocale", "-AppleTextDirection",
+                       "-NSForceRightToLeftWritingDirection"].contains(option) {
+                remaining = remaining.dropFirst(2)
+            } else { break }
+        }
+        return Array(remaining)
+    }
+
     /// Read during applicationDidFinishLaunching, before presenting other UI.
     /// macOS identifies login launches in the open-application Apple event.
     /// https://developer.apple.com/documentation/coreservices/keyaelaunchedasloginitem

@@ -14,10 +14,10 @@ final class FolderEventStream {
             Unmanaged<FolderEventStream>.fromOpaque(info).takeUnretainedValue().onChange?(rootChanged)
         }
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot)
-        guard let created = FSEventStreamCreate(nil, callback, &context, paths as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.8, flags) else { throw AutomationIssue("macOS could not create the folder watcher.") }
+        guard let created = FSEventStreamCreate(nil, callback, &context, paths as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.8, flags) else { throw AutomationIssue(L("macOS could not create the folder watcher.")) }
         stream = created
         FSEventStreamSetDispatchQueue(created, DispatchQueue.main)
-        guard FSEventStreamStart(created) else { FSEventStreamInvalidate(created); FSEventStreamRelease(created); stream = nil; throw AutomationIssue("macOS could not start watching these folders.") }
+        guard FSEventStreamStart(created) else { FSEventStreamInvalidate(created); FSEventStreamRelease(created); stream = nil; throw AutomationIssue(L("macOS could not start watching these folders.")) }
     }
     func stop() {
         if let stream { FSEventStreamStop(stream); FSEventStreamInvalidate(stream); FSEventStreamRelease(stream) }
@@ -60,24 +60,24 @@ struct WatchScan {
                 let urls: [URL]
                 if rule.recursive {
                     var enumerationError: Error?
-                    guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey], options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, error in enumerationError = error; return false }) else { throw AutomationIssue("Cannot read the watch folder.") }
+                    guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey], options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, error in enumerationError = error; return false }) else { throw AutomationIssue(L("Cannot read the watch folder.")) }
                     var collected: [URL] = []
                     var visited = 0
                     for case let url as URL in enumerator {
                         visited += 1
-                        if visited > 40000 { throw AutomationIssue("A watch folder exceeds the 40,000-entry traversal limit. Choose a smaller inbox.") }
+                        if visited > 40000 { throw AutomationIssue(L("A watch folder exceeds the 40,000-entry traversal limit. Choose a smaller inbox.")) }
                         if excluded(url) { enumerator.skipDescendants(); continue }
                         let properties = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey])
                         if properties.isSymbolicLink == true || properties.isPackage == true { enumerator.skipDescendants(); continue }
                         if properties.isDirectory != true { collected.append(url) }
-                        if collected.count + result.files.count > 20000 { throw AutomationIssue("A watch folder exceeds the 20,000-file limit. Choose a smaller inbox.") }
+                        if collected.count + result.files.count > 20000 { throw AutomationIssue(L("A watch folder exceeds the 20,000-file limit. Choose a smaller inbox.")) }
                     }
                     if let enumerationError { throw enumerationError }
                     urls = collected
                 } else { urls = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) }
                 for url in urls where !excluded(url) && RulePaths.eligible(url) {
                     result.files[url.path] = try FileStamp.read(url)
-                    if result.files.count > 20000 { throw AutomationIssue("A watch folder exceeds the 20,000-file limit. Choose a smaller inbox.") }
+                    if result.files.count > 20000 { throw AutomationIssue(L("A watch folder exceeds the 20,000-file limit. Choose a smaller inbox.")) }
                 }
             } catch { result.issue = "\(rule.name): \(error.localizedDescription)"; return result }
         }
@@ -110,7 +110,7 @@ final class FolderAutomation {
     private var stopping = false
     private(set) var paused = false
     private(set) var running = false
-    private(set) var status = "No folders watched"
+    private(set) var status = L("No folders watched")
     private(set) var currentFile: String?
     var enabledRules: [WatchRule] { rules.filter(\.enabled) }
     var keepsRunning: Bool { !enabledRules.isEmpty && lockFD >= 0 }
@@ -122,20 +122,20 @@ final class FolderAutomation {
         rules = try store.load()
         if FileManager.default.fileExists(atPath: store.url("state.json").path) {
             let object = try JSONSerialization.jsonObject(with: store.read("state.json", limit: 4096)) as? [String: Any]
-            guard let object, object["schema"] as? Int == 1, let savedPause = object["paused"] as? Bool else { throw AutomationIssue("The saved folder-rule pause state is invalid.") }
+            guard let object, object["schema"] as? Int == 1, let savedPause = object["paused"] as? Bool else { throw AutomationIssue(L("The saved folder-rule pause state is invalid.")) }
             paused = savedPause
         }
         if let data = try? store.read("activity.json", limit: 512 * 1024), let saved = try? JSONDecoder().decode([AutomationActivity].self, from: data) { activities = Array(saved.suffix(200)) }
     }
     private func validateStorage(_ rule: WatchRule) throws {
-        guard !RulePaths.contains(root: store.directory.path, path: rule.inputFolder) else { throw AutomationIssue("Choose an inbox outside UltraConvert’s automation storage.") }
+        guard !RulePaths.contains(root: store.directory.path, path: rule.inputFolder) else { throw AutomationIssue(L("Choose an inbox outside UltraConvert’s automation storage.")) }
     }
     func acquireLock() throws {
         guard lockFD < 0 else { return }
         let fd = open(store.url("watch.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw AutomationIssue("Cannot open the automation lock.") }
+        guard fd >= 0 else { throw AutomationIssue(L("Cannot open the automation lock.")) }
         var info = stat()
-        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_nlink == 1, flock(fd, LOCK_EX | LOCK_NB) == 0 else { close(fd); throw AutomationIssue("Folder automation is already open in another UltraConvert window. Use that app's menu bar control.") }
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_nlink == 1, flock(fd, LOCK_EX | LOCK_NB) == 0 else { close(fd); throw AutomationIssue(L("Folder automation is already open in another UltraConvert window. Use that app's menu bar control.")) }
         lockFD = fd
     }
     func save(_ next: [WatchRule]) throws {
@@ -152,18 +152,18 @@ final class FolderAutomation {
         epoch += 1; cancellation?.cancel(); stream?.stop(); stream = nil
         debounce?.cancel(); debounce = nil; settle?.cancel(); settle = nil
         known = [:]; candidates = [:]; handled = [:]; skippedArrivals = []; scanAgain = false
-        guard !enabledRules.isEmpty else { status = "No folders watched"; if !running { releaseLock() }; onChange?(); return }
+        guard !enabledRules.isEmpty else { status = L("No folders watched"); if !running { releaseLock() }; onChange?(); return }
         do {
             try acquireLock()
-            if paused { status = "Paused · incoming files will be ignored until resumed"; onChange?(); return }
+            if paused { status = L("Paused · incoming files will be ignored until resumed"); onChange?(); return }
             let roots = enabledRules.map(\.inputFolder)
             for rule in enabledRules { try rule.validate(roots: roots); try validateStorage(rule) }
             stream = try FolderEventStream(paths: Array(Set(roots)), onChange: { [weak self] rootChanged in
                 if rootChanged {
-                    DispatchQueue.main.async { guard let self else { return }; self.setPaused(true); self.status = "Watch folder moved or was replaced. Restore it or choose it again, then resume."; self.onChange?() }
+                    DispatchQueue.main.async { guard let self else { return }; self.setPaused(true); self.status = L("Watch folder moved or was replaced. Restore it or choose it again, then resume."); self.onChange?() }
                 } else { self?.requestScan() }
             })
-            status = "Starting · existing files will be ignored"
+            status = L("Starting · existing files will be ignored")
             scan(baseline: true)
         } catch { status = error.localizedDescription; paused = true; stream?.stop(); stream = nil }
         onChange?()
@@ -173,7 +173,7 @@ final class FolderAutomation {
             try acquireLock()
             try store.write(JSONSerialization.data(withJSONObject: ["schema": 1, "paused": value]), "state.json")
             paused = value; configure()
-        } catch { status = "Could not change pause state: " + error.localizedDescription; onChange?() }
+        } catch { status = L("Could not change pause state: ") + error.localizedDescription; onChange?() }
     }
     func stop() {
         epoch += 1; cancellation?.cancel(); stream?.stop(); stream = nil
@@ -265,11 +265,11 @@ final class FolderAutomation {
         let choices = eligibleRules(for: path), roots = enabledRules.map(\.inputFolder), scratch = store.url("Staging"), createEngine = engine
         updateStatus()
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            var ruleName = "Folder rules"
+            var ruleName = L("Folder rules")
             let activity: AutomationActivity
             do {
                 let engine = try createEngine(), url = URL(fileURLWithPath: path), stamp = try FileStamp.read(url), file = try engine.inspect(url, cancellation: token)
-                guard let rule = choices.first(where: { $0.matches(file) }) else { throw AutomationIssue("No matching rule · detected \(file.format.uppercased())") }
+                guard let rule = choices.first(where: { $0.matches(file) }) else { throw AutomationIssue(L("No matching rule · detected %@", file.format.uppercased())) }
                 ruleName = rule.name
                 let pipeline = AutomationPipeline(engine: engine, scratch: scratch)
                 let result = try pipeline.run(file.url, rule: rule, roots: roots, cancellation: token, recognized: (file, stamp))
@@ -289,10 +289,10 @@ final class FolderAutomation {
         }
     }
     func updateStatus() {
-        if paused { status = "Paused · incoming files will be ignored until resumed" }
-        else if running { status = "Processing \(currentFile ?? "file") · \(pendingCount) waiting" }
-        else if !enabledRules.isEmpty && stream != nil { status = "Watching \(Set(enabledRules.map(\.inputFolder)).count) folder(s) · \(pendingCount) waiting" }
-        if !paused && stream != nil && !skippedArrivals.isEmpty { status += " · \(skippedArrivals.count) arrival(s) skipped while full; Run Existing Files after the queue drains" }
+        if paused { status = L("Paused · incoming files will be ignored until resumed") }
+        else if running { status = L("Processing %@ · %ld waiting", currentFile ?? L("file"), pendingCount) }
+        else if !enabledRules.isEmpty && stream != nil { status = L("Watching %ld folder(s) · %ld waiting", Set(enabledRules.map(\.inputFolder)).count, pendingCount) }
+        if !paused && stream != nil && !skippedArrivals.isEmpty { status += L(" · %ld arrival(s) skipped while full; Run Existing Files after the queue drains", skippedArrivals.count) }
         onChange?()
     }
 }

@@ -12,11 +12,11 @@ enum MatchField: String, Codable, CaseIterable {
     case format, category, nameContains, namePrefix, nameSuffix
     var title: String {
         switch self {
-        case .format: return "Detected format is"
-        case .category: return "File category is"
-        case .nameContains: return "Name contains"
-        case .namePrefix: return "Name starts with"
-        case .nameSuffix: return "Name ends with"
+        case .format: return L("Detected format is")
+        case .category: return L("File category is")
+        case .nameContains: return L("Name contains")
+        case .namePrefix: return L("Name starts with")
+        case .nameSuffix: return L("Name ends with")
         }
     }
 }
@@ -44,7 +44,7 @@ struct RuleStep: Codable, Equatable {
 enum OriginalPolicy: String, Codable, CaseIterable { case keep, archive, trash }
 struct WatchRule: Codable, Equatable, Identifiable {
     var id = UUID()
-    var name = "New folder rule"
+    var name = L("New folder rule")
     var enabled = false
     var inputFolder = ""
     var recursive = false
@@ -61,14 +61,14 @@ struct WatchRule: Codable, Equatable, Identifiable {
         matchAll ? conditions.allSatisfy { $0.matches(file) } : conditions.contains { $0.matches(file) }
     }
     func validate(roots: [String]) throws {
-        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 100 else { throw AutomationIssue("Give the rule a name of up to 100 characters.") }
-        guard inputFolder.hasPrefix("/"), destination.hasPrefix("/") else { throw AutomationIssue("Choose an input folder and an output folder.") }
-        guard settleSeconds.isFinite, (2...120).contains(settleSeconds) else { throw AutomationIssue("Wait time must be between 2 and 120 seconds.") }
-        guard (1...12).contains(conditions.count), (1...8).contains(steps.count) else { throw AutomationIssue("Use 1–12 conditions and 1–8 action blocks.") }
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 100 else { throw AutomationIssue(L("Give the rule a name of up to 100 characters.")) }
+        guard inputFolder.hasPrefix("/"), destination.hasPrefix("/") else { throw AutomationIssue(L("Choose an input folder and an output folder.")) }
+        guard settleSeconds.isFinite, (2...120).contains(settleSeconds) else { throw AutomationIssue(L("Wait time must be between 2 and 120 seconds.")) }
+        guard (1...12).contains(conditions.count), (1...8).contains(steps.count) else { throw AutomationIssue(L("Use 1–12 conditions and 1–8 action blocks.")) }
         for condition in conditions {
-            guard !condition.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, condition.value.count <= 200 else { throw AutomationIssue("Fill in every condition (up to 200 characters).") }
-            if condition.field == .format && !FormatCatalog.all.contains(condition.value.lowercased()) { throw AutomationIssue("Choose a supported input format.") }
-            if condition.field == .category && !FormatCatalog.groups.contains(where: { $0.id == condition.value.lowercased() }) { throw AutomationIssue("Choose a supported file category.") }
+            guard !condition.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, condition.value.count <= 200 else { throw AutomationIssue(L("Fill in every condition (up to 200 characters).")) }
+            if condition.field == .format && !FormatCatalog.all.contains(condition.value.lowercased()) { throw AutomationIssue(L("Choose a supported input format.")) }
+            if condition.field == .category && !FormatCatalog.groups.contains(where: { $0.id == condition.value.lowercased() }) { throw AutomationIssue(L("Choose a supported file category.")) }
         }
         // Once a conversion establishes a format, incompatible later blocks
         // can be rejected before enabling the watcher rather than on every file.
@@ -76,10 +76,10 @@ struct WatchRule: Codable, Equatable, Identifiable {
         var audioPossible = previousFormat != "gif"
         for step in steps {
             if step.kind == .convert {
-                guard FormatCatalog.all.contains(step.value) else { throw AutomationIssue("Choose a supported conversion format.") }
+                guard FormatCatalog.all.contains(step.value) else { throw AutomationIssue(L("Choose a supported conversion format.")) }
                 if let previousFormat {
                     let targets = FormatCatalog.targets(after: previousFormat, hasAudio: audioPossible)
-                    guard targets.contains(step.value) else { throw AutomationIssue("A Convert block cannot go from \(previousFormat.uppercased()) to \(step.value.uppercased()). Change or remove that block, then preview a file.") }
+                    guard targets.contains(step.value) else { throw AutomationIssue(L("A Convert block cannot go from %@ to %@. Change or remove that block, then preview a file.", previousFormat.uppercased(), step.value.uppercased())) }
                 }
                 if step.value == "gif" { audioPossible = false }
                 previousFormat = step.value
@@ -87,12 +87,12 @@ struct WatchRule: Codable, Equatable, Identifiable {
         }
         let outputs = [destination] + (originalPolicy == .archive ? [archiveFolder] : [])
         for output in outputs {
-            guard output.hasPrefix("/") else { throw AutomationIssue("Choose an archive folder.") }
-            guard !roots.contains(where: { RulePaths.contains(root: $0, path: output) }) else { throw AutomationIssue("Output and archive folders must be outside every enabled watch folder to prevent conversion loops.") }
+            guard output.hasPrefix("/") else { throw AutomationIssue(L("Choose an archive folder.")) }
+            guard !roots.contains(where: { RulePaths.contains(root: $0, path: output) }) else { throw AutomationIssue(L("Output and archive folders must be outside every enabled watch folder to prevent conversion loops.")) }
             _ = try RulePaths.directory(output)
         }
         _ = try RulePaths.directory(inputFolder)
-        if originalPolicy != .keep && !acknowledgedRemoval { throw AutomationIssue("Confirm that this rule can move originals after success.") }
+        if originalPolicy != .keep && !acknowledgedRemoval { throw AutomationIssue(L("Confirm that this rule can move originals after success.")) }
     }
 }
 
@@ -110,7 +110,7 @@ struct FileStamp: Codable, Equatable {
     let modifiedNanos: Int64
     static func read(_ url: URL) throws -> FileStamp {
         var info = stat()
-        guard lstat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_nlink == 1 else { throw AutomationIssue("Only ordinary files with one link can be automated. Symlinks and hard links are skipped.") }
+        guard lstat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_nlink == 1 else { throw AutomationIssue(L("Only ordinary files with one link can be automated. Symlinks and hard links are skipped.")) }
         return from(info)
     }
     static func from(_ info: stat) -> FileStamp {
@@ -138,7 +138,7 @@ enum RulePaths {
     static func directory(_ path: String) throws -> URL {
         let url = URL(fileURLWithPath: path).standardizedFileURL
         let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard values.isDirectory == true, values.isSymbolicLink != true else { throw AutomationIssue("Choose an existing ordinary folder: \(url.lastPathComponent).") }
+        guard values.isDirectory == true, values.isSymbolicLink != true else { throw AutomationIssue(L("Choose an existing ordinary folder: %@.", url.lastPathComponent)) }
         return url.resolvingSymlinksInPath()
     }
     static func eligible(_ url: URL) -> Bool {
@@ -148,14 +148,14 @@ enum RulePaths {
     static func digest(_ url: URL) throws -> Data {
         let before = try FileStamp.read(url)
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw AutomationIssue("Could not read the original safely.") }
+        guard fd >= 0 else { throw AutomationIssue(L("Could not read the original safely.")) }
         var opened = stat()
-        guard fstat(fd, &opened) == 0, FileStamp.from(opened) == before else { close(fd); throw AutomationIssue("The file changed before it could be opened safely.") }
+        guard fstat(fd, &opened) == 0, FileStamp.from(opened) == before else { close(fd); throw AutomationIssue(L("The file changed before it could be opened safely.")) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
         var hash = SHA256()
         while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty { hash.update(data: chunk) }
-        guard try FileStamp.read(url) == before else { throw AutomationIssue("The original changed while being checked. It was kept.") }
+        guard try FileStamp.read(url) == before else { throw AutomationIssue(L("The original changed while being checked. It was kept.")) }
         return Data(hash.finalize())
     }
     static func publish(_ payload: URL, into folder: URL, name: String, beforeCommit: () throws -> Void = {}) throws -> URL {
@@ -171,9 +171,9 @@ enum RulePaths {
         for suffix in 0..<10000 {
             let candidate = folder.appendingPathComponent(suffix == 0 ? name : base + " (\(suffix))" + (ext.isEmpty ? "" : "." + ext))
             if renamex_np(temporary.path, candidate.path, UInt32(RENAME_EXCL)) == 0 { return candidate }
-            guard errno == EEXIST else { throw AutomationIssue("Could not publish the output: " + String(cString: strerror(errno))) }
+            guard errno == EEXIST else { throw AutomationIssue(L("Could not publish the output: ") + String(cString: strerror(errno))) }
         }
-        throw AutomationIssue("Too many output-name collisions. Choose another destination.")
+        throw AutomationIssue(L("Too many output-name collisions. Choose another destination."))
     }
 }
 enum RuleNaming {
@@ -181,7 +181,7 @@ enum RuleNaming {
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
         var result = template.replacingOccurrences(of: "{name}", with: name).replacingOccurrences(of: "{format}", with: format).replacingOccurrences(of: "{date}", with: formatter.string(from: date))
         result = result.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !result.isEmpty, result != ".", result != "..", !result.hasPrefix("."), result.utf8.count <= 180, !result.contains(where: { "/\\:\0\n\r{}".contains($0) }) else { throw AutomationIssue("Use a plain filename up to 180 bytes. Tokens: {name}, {format}, {date}. No folders or unknown tokens.") }
+        guard !result.isEmpty, result != ".", result != "..", !result.hasPrefix("."), result.utf8.count <= 180, !result.contains(where: { "/\\:\0\n\r{}".contains($0) }) else { throw AutomationIssue(L("Use a plain filename up to 180 bytes. Tokens: {name}, {format}, {date}. No folders or unknown tokens.")) }
         return result
     }
 }
@@ -203,36 +203,36 @@ final class AutomationStore {
         directory = support.appendingPathComponent("Automation")
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        guard try directory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { throw AutomationIssue("Automation storage must not be a symbolic link.") }
+        guard try directory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { throw AutomationIssue(L("Automation storage must not be a symbolic link.")) }
     }
     func load() throws -> [WatchRule] {
         guard FileManager.default.fileExists(atPath: url("rules.json").path) else { return [] }
         let data = try read("rules.json", limit: 1024 * 1024)
         let document = try JSONDecoder().decode(AutomationDocument.self, from: data)
-        guard document.schema == 1, document.rules.count <= 32, Set(document.rules.map(\.id)).count == document.rules.count, document.rules.allSatisfy({ $0.conditions.count <= 12 && $0.steps.count <= 8 }) else { throw AutomationIssue("The folder rules file is invalid. Restore it before enabling automation.") }
+        guard document.schema == 1, document.rules.count <= 32, Set(document.rules.map(\.id)).count == document.rules.count, document.rules.allSatisfy({ $0.conditions.count <= 12 && $0.steps.count <= 8 }) else { throw AutomationIssue(L("The folder rules file is invalid. Restore it before enabling automation.")) }
         return document.rules
     }
     func save(_ rules: [WatchRule]) throws {
-        guard rules.count <= 32, Set(rules.map(\.id)).count == rules.count, rules.allSatisfy({ $0.conditions.count <= 12 && $0.steps.count <= 8 }) else { throw AutomationIssue("Use up to 32 rules with unique identifiers, 12 conditions and 8 actions per rule, including drafts.") }
+        guard rules.count <= 32, Set(rules.map(\.id)).count == rules.count, rules.allSatisfy({ $0.conditions.count <= 12 && $0.steps.count <= 8 }) else { throw AutomationIssue(L("Use up to 32 rules with unique identifiers, 12 conditions and 8 actions per rule, including drafts.")) }
         let data = try JSONEncoder().encode(AutomationDocument(rules: rules))
-        guard data.count <= 1024 * 1024 else { throw AutomationIssue("The rules exceed the 1 MB storage limit. Shorten draft values before saving.") }
+        guard data.count <= 1024 * 1024 else { throw AutomationIssue(L("The rules exceed the 1 MB storage limit. Shorten draft values before saving.")) }
         try write(data, "rules.json")
     }
     func url(_ name: String) -> URL { directory.appendingPathComponent(name) }
     func read(_ name: String, limit: Int) throws -> Data {
         let file = url(name)
         let stamp = try FileStamp.read(file)
-        guard stamp.size <= limit else { throw AutomationIssue("The automation data file exceeds its size limit.") }
+        guard stamp.size <= limit else { throw AutomationIssue(L("The automation data file exceeds its size limit.")) }
         let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw AutomationIssue("Could not read automation storage safely.") }
+        guard fd >= 0 else { throw AutomationIssue(L("Could not read automation storage safely.")) }
         var opened = stat()
-        guard fstat(fd, &opened) == 0, FileStamp.from(opened) == stamp else { close(fd); throw AutomationIssue("Automation storage changed while opening.") }
+        guard fstat(fd, &opened) == 0, FileStamp.from(opened) == stamp else { close(fd); throw AutomationIssue(L("Automation storage changed while opening.")) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true); defer { try? handle.close() }
         var data = Data()
         while let chunk = try handle.read(upToCount: min(65536, limit + 1 - data.count)), !chunk.isEmpty {
-            data.append(chunk); guard data.count <= limit else { throw AutomationIssue("Automation storage exceeded its size limit while reading.") }
+            data.append(chunk); guard data.count <= limit else { throw AutomationIssue(L("Automation storage exceeded its size limit while reading.")) }
         }
-        guard try FileStamp.read(file) == stamp else { throw AutomationIssue("Automation storage changed while reading.") }
+        guard try FileStamp.read(file) == stamp else { throw AutomationIssue(L("Automation storage changed while reading.")) }
         return data
     }
     func write(_ data: Data, _ name: String) throws {

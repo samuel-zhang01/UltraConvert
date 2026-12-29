@@ -78,19 +78,19 @@ extension ConverterApp: NSMenuDelegate {
     @objc func prepareConversion(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         let allowed = FormatCatalog.all.union(["choose"])
         guard let format = userData, allowed.contains(format) else {
-            error.pointee = "This format shortcut is unavailable."; return
+            error.pointee = L("This format shortcut is unavailable.") as NSString; return
         }
         guard !busy else {
-            error.pointee = "UltraConvert is processing a batch. Wait for it to finish or cancel, then try again."; return
+            error.pointee = L("UltraConvert is processing a batch. Wait for it to finish or cancel, then try again.") as NSString; return
         }
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         let paths = uniquePaths(urls.map(\.path))
         guard !paths.isEmpty && paths.count <= 1000 else {
-            error.pointee = "Select between 1 and 1,000 files in Finder."; return
+            error.pointee = L("Select between 1 and 1,000 files in Finder.") as NSString; return
         }
         if format == "choose" {
             formatPicker = FormatPicker(count: paths.count, choose: { [weak self] target in
-                guard let self else { return }; guard !self.busy else { self.status.stringValue = "A batch is running. Wait or cancel, then choose a format again."; return }; self.presetFormat = target; self.here = true; self.refreshDestination(); self.loadFiles(paths); self.showConverter()
+                guard let self else { return }; guard !self.busy else { self.status.stringValue = L("A batch is running. Wait or cancel, then choose a format again."); return }; self.presetFormat = target; self.here = true; self.refreshDestination(); self.loadFiles(paths); self.showConverter()
             })
             formatPicker?.showWindow(nil); formatPicker?.window?.makeKeyAndOrderFront(nil); NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
             return
@@ -110,7 +110,7 @@ extension ConverterApp: NSMenuDelegate {
     func queuePendingFiles(_ paths: [String]) {
         let combined = uniquePaths(pendingFiles + paths)
         guard combined.count <= 1000 else {
-            status.stringValue = "Incoming selection exceeds 1,000 files; the current batch continues."; return
+            status.stringValue = L("Incoming selection exceeds 1,000 files; the current batch continues."); return
         }
         pendingFiles = combined
     }
@@ -150,19 +150,19 @@ extension ConverterApp: NSMenuDelegate {
     }
 
     func buildQueueMenu() {
-        let menu = NSMenu(title: "File actions")
+        let menu = NSMenu(title: L("File actions"))
         menu.delegate = self
-        let conversion = NSMenuItem(title: "Review Only Selected Files Here as", action: nil, keyEquivalent: "")
-        conversion.toolTip = "Loads only the selected files into a new review. Click Convert to create outputs beside the originals."
+        let conversion = NSMenuItem(title: L("Review Only Selected Files Here as"), action: nil, keyEquivalent: "")
+        conversion.toolTip = L("Loads only the selected files into a new review. Click Convert to create outputs beside the originals.")
         conversion.submenu = FormatCatalog.menu(target: self, action: #selector(contextConvert(_:)))
         menu.addItem(conversion); menu.addItem(.separator())
-        addMenuItem(menu, "Reveal Original in Finder", #selector(revealSources), symbol: "folder")
-        addMenuItem(menu, "Show Converted File", #selector(revealSelectedOutputs), symbol: "folder.badge.checkmark")
+        addMenuItem(menu, L("Reveal Original in Finder"), #selector(revealSources), symbol: "folder")
+        addMenuItem(menu, L("Show Converted File"), #selector(revealSelectedOutputs), symbol: "folder.badge.checkmark")
         menu.addItem(.separator())
-        addMenuItem(menu, "Copy File Names", #selector(copyFileNames), symbol: "doc.on.doc")
-        addMenuItem(menu, "Copy Error Details", #selector(copyErrors), symbol: "exclamationmark.bubble")
+        addMenuItem(menu, L("Copy File Names"), #selector(copyFileNames), symbol: "doc.on.doc")
+        addMenuItem(menu, L("Copy Error Details"), #selector(copyErrors), symbol: "exclamationmark.bubble")
         menu.addItem(.separator())
-        addMenuItem(menu, "Remove from Queue", #selector(removeSelectedFiles), symbol: "minus.circle")
+        addMenuItem(menu, L("Remove from Queue"), #selector(removeSelectedFiles), symbol: "minus.circle")
         fileTable.menu = menu
     }
 
@@ -210,7 +210,7 @@ extension ConverterApp: NSMenuDelegate {
             guard let row = rowByPath[path], queueRows.indices.contains(row), queueRows[row]["error"] is NSNull else { return false }
             return (queueRows[row]["targets"] as? [String])?.contains(format) == true
         }) else {
-            status.stringValue = "That format is not compatible with every selected file. Select compatible files, or choose an output format for each category."
+            status.stringValue = L("That format is not compatible with every selected file. Select compatible files, or choose an output format for each category.")
             return
         }
         presetFormat = format; here = true; refreshDestination(); loadFiles(selected)
@@ -231,13 +231,13 @@ extension ConverterApp: NSMenuDelegate {
 
     @objc func revealSources() {
         let urls = selectedQueuePaths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
-        if urls.isEmpty { status.stringValue = "The selected originals were moved or removed." }
+        if urls.isEmpty { status.stringValue = L("The selected originals were moved or removed.") }
         else { NSWorkspace.shared.activateFileViewerSelecting(Array(urls.prefix(8))) }
     }
 
     @objc func revealSelectedOutputs() {
         let urls = selectedQueuePaths.compactMap { outputBySource[$0] }.filter { FileManager.default.fileExists(atPath: $0.path) }
-        if urls.isEmpty { status.stringValue = "The selected output was moved or removed." }
+        if urls.isEmpty { status.stringValue = L("The selected output was moved or removed.") }
         else { NSWorkspace.shared.activateFileViewerSelecting(Array(urls.prefix(8))) }
     }
 
@@ -245,7 +245,7 @@ extension ConverterApp: NSMenuDelegate {
         guard !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        status.stringValue = "Copied. Nothing was uploaded."
+        status.stringValue = L("Copied. Nothing was uploaded.")
     }
 
     @objc func copyFileNames() {

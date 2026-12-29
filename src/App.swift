@@ -3,30 +3,30 @@ import AppKit
 final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
     var window: NSWindow!
     let stack = NSStackView()
-    let status = NSTextField(wrappingLabelWithString: "Drop files or add them to get started.")
+    let status = NSTextField(wrappingLabelWithString: L("Drop files or add them to get started."))
     let summary = NSTextField(wrappingLabelWithString: "")
     let progress = NSProgressIndicator()
-    let choose = NSButton(title: "Choose Files…", target: nil, action: nil)
-    let destination = NSButton(title: "Destination…", target: nil, action: nil)
-    let start = NSButton(title: "Convert", target: nil, action: nil)
-    let cancel = NSButton(title: "Cancel", target: nil, action: nil)
-    let reveal = NSButton(title: "Show Results", target: nil, action: nil)
-    let reportButton = NSButton(title: "Show Report", target: nil, action: nil)
-    let helpButton = NSButton(title: "Help", target: nil, action: nil)
+    let choose = NSButton(title: L("Choose Files…"), target: nil, action: nil)
+    let destination = NSButton(title: L("Destination…"), target: nil, action: nil)
+    let start = NSButton(title: L("Convert"), target: nil, action: nil)
+    let cancel = NSButton(title: L("Cancel"), target: nil, action: nil)
+    let reveal = NSButton(title: L("Show Results"), target: nil, action: nil)
+    let reportButton = NSButton(title: L("Show Report"), target: nil, action: nil)
+    let helpButton = NSButton(title: L("Help"), target: nil, action: nil)
     let destinationPath = NSTextField(wrappingLabelWithString: "")
-    let destinationSummary = NSTextField(labelWithString: "Save to: Beside source files")
-    let reviewDestination = NSButton(title: "Save location…", target: nil, action: nil)
+    let destinationSummary = NSTextField(labelWithString: L("Save to: Beside source files"))
+    let reviewDestination = NSButton(title: L("Save location…"), target: nil, action: nil)
     weak var destinationCard: NSView?
     weak var bodyScroll: NSScrollView?
     let formats = NSStackView()
     let location = NSPopUpButton()
-    let saveDefault = NSButton(title: "Set as Default", target: nil, action: nil)
-    let skipSame = NSButton(checkboxWithTitle: "Skip files already in target format", target: nil, action: nil)
-    let saveReports = NSButton(checkboxWithTitle: "Save a conversion report", target: nil, action: nil)
-    let openAfter = NSButton(checkboxWithTitle: "Open results when finished", target: nil, action: nil)
+    let saveDefault = NSButton(title: L("Set as Default"), target: nil, action: nil)
+    let skipSame = NSButton(checkboxWithTitle: L("Skip files already in target format"), target: nil, action: nil)
+    let saveReports = NSButton(checkboxWithTitle: L("Save a conversion report"), target: nil, action: nil)
+    let openAfter = NSButton(checkboxWithTitle: L("Open results when finished"), target: nil, action: nil)
     let jobs = NSPopUpButton()
     let crs = NSTextField(string: "")
-    let crsLabel = uiLabel("Geospatial input CRS (optional)", size: 13, weight: .medium)
+    let crsLabel = uiLabel(L("Geospatial input CRS (optional)"), size: 13, weight: .medium)
     let queueCount = NSTextField(labelWithString: "0")
     let fileTable = QueueTable()
     let queueScroll = NSScrollView()
@@ -35,10 +35,10 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     var formatEmpty = NSStackView()
     var formatPlaceholder: NSView = NSView()
     let formatsScroll = NSScrollView()
-    let formatHint = NSTextField(wrappingLabelWithString: "Choose files first")
-    let removeFilesButton = NSButton(title: "Remove Selected", target: nil, action: nil)
-    let clearFilesButton = NSButton(title: "Clear", target: nil, action: nil)
-    let retryButton = NSButton(title: "Retry Failed", target: nil, action: nil)
+    let formatHint = NSTextField(wrappingLabelWithString: L("Choose files first"))
+    let removeFilesButton = NSButton(title: L("Remove Selected"), target: nil, action: nil)
+    let clearFilesButton = NSButton(title: L("Clear"), target: nil, action: nil)
+    let retryButton = NSButton(title: L("Retry Failed"), target: nil, action: nil)
     let optionsDisclosure = NSButton()
     let optionsBody = NSStackView()
     let statusIcon = NSImageView()
@@ -62,7 +62,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     var formatExplanations: [String: NSTextField] = [:]
     var qualityControls: [String: CompressionControl] = [:]
     var isEstimatingSize = false
-    let formatReviewHint = uiLabel("Formats are detected from file contents where possible.", size: 13, color: .secondaryLabelColor)
+    let formatReviewHint = uiLabel(L("Formats are detected from file contents where possible."), size: 13, color: .secondaryLabelColor)
     var files: [String] = []
     var infos: [[String: Any]] = []
     var outputURL: URL?
@@ -99,79 +99,80 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     func applicationDidFinishLaunching(_ notification: Notification) {
         let launchedAtLogin = StartupPolicy.launchedAtLogin(event: NSAppleEventManager.shared().currentAppleEvent)
         preferences.register(defaults: ["autoRegisterFinderActions": true])
-        let initiallyQuiet = StartupPolicy.startsInMenuBar(preferences: preferences, launchedAtLogin: launchedAtLogin, hasFiles: !CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-psn_") }.isEmpty || !files.isEmpty, restoringUpdate: preferences.object(forKey: "updateRestoreFiles") != nil, rulesKeepRunning: false)
+        var args = StartupPolicy.fileArguments(Array(CommandLine.arguments.dropFirst()))
+        let initiallyQuiet = StartupPolicy.startsInMenuBar(preferences: preferences, launchedAtLogin: launchedAtLogin, hasFiles: !args.isEmpty || !files.isEmpty, restoringUpdate: preferences.object(forKey: "updateRestoreFiles") != nil, rulesKeepRunning: false)
         NSApp.setActivationPolicy(initiallyQuiet ? .accessory : .regular)
         let menu = NSMenu()
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About UltraConvert", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: L("About UltraConvert"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L("Settings…"), action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self
         appMenu.addItem(settingsItem)
-        addMenuItem(appMenu, "Folder Rules…", #selector(showFolderRules), symbol: "square.stack.3d.up")
-        addMenuItem(appMenu, "Check for Updates…", #selector(checkForUpdates), symbol: "arrow.down.circle")
+        addMenuItem(appMenu, L("Folder Rules…"), #selector(showFolderRules), symbol: "square.stack.3d.up")
+        addMenuItem(appMenu, L("Check for Updates…"), #selector(checkForUpdates), symbol: "arrow.down.circle")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide UltraConvert", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: L("Hide UltraConvert"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = appMenu.addItem(withTitle: L("Hide Others"), action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
-        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: L("Show All"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        let servicesItem = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
-        servicesItem.submenu = NSMenu(title: "Services")
+        let servicesItem = NSMenuItem(title: L("Services"), action: nil, keyEquivalent: "")
+        servicesItem.submenu = NSMenu(title: L("Services"))
         appMenu.addItem(servicesItem)
         NSApp.servicesMenu = servicesItem.submenu
         NSApp.servicesProvider = self
-        appMenu.addItem(withTitle: "Quit UltraConvert", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L("Quit UltraConvert"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
         menu.addItem(appMenuItem)
         let fileMenuItem = NSMenuItem()
-        let fileMenu = NSMenu(title: "File")
-        let openItem = NSMenuItem(title: "Add Files…", action: #selector(pickFiles), keyEquivalent: "o")
+        let fileMenu = NSMenu(title: L("File"))
+        let openItem = NSMenuItem(title: L("Add Files…"), action: #selector(pickFiles), keyEquivalent: "o")
         openItem.target = self
         fileMenu.addItem(openItem)
-        addMenuItem(fileMenu, "Clear File Queue", #selector(clearFiles), symbol: "trash")
-        addMenuItem(fileMenu, "Retry Failed Files", #selector(retryFailed), symbol: "arrow.clockwise")
-        let hereItem = NSMenuItem(title: "Convert Here", action: #selector(convertHere), keyEquivalent: "\r")
+        addMenuItem(fileMenu, L("Clear File Queue"), #selector(clearFiles), symbol: "trash")
+        addMenuItem(fileMenu, L("Retry Failed Files"), #selector(retryFailed), symbol: "arrow.clockwise")
+        let hereItem = NSMenuItem(title: L("Convert Here"), action: #selector(convertHere), keyEquivalent: "\r")
         hereItem.keyEquivalentModifierMask = [.command]
         hereItem.target = self; fileMenu.addItem(hereItem)
-        let destinationItem = NSMenuItem(title: "Convert to Folder…", action: #selector(convertToFolder), keyEquivalent: "\r")
+        let destinationItem = NSMenuItem(title: L("Convert to Folder…"), action: #selector(convertToFolder), keyEquivalent: "\r")
         destinationItem.keyEquivalentModifierMask = [.command, .shift]
         destinationItem.target = self; fileMenu.addItem(destinationItem)
         fileMenu.addItem(.separator())
-        addMenuItem(fileMenu, "Open Default Destination", #selector(openDefaultFolder), symbol: "folder")
-        addMenuItem(fileMenu, "Show Results", #selector(showResults), symbol: "folder.badge.checkmark")
-        addMenuItem(fileMenu, "Show Conversion Report", #selector(showReport), symbol: "doc.text")
-        addMenuItem(fileMenu, "Copy Result Summary", #selector(copySummary), symbol: "doc.on.doc")
+        addMenuItem(fileMenu, L("Open Default Destination"), #selector(openDefaultFolder), symbol: "folder")
+        addMenuItem(fileMenu, L("Show Results"), #selector(showResults), symbol: "folder.badge.checkmark")
+        addMenuItem(fileMenu, L("Show Conversion Report"), #selector(showReport), symbol: "doc.text")
+        addMenuItem(fileMenu, L("Copy Result Summary"), #selector(copySummary), symbol: "doc.on.doc")
         fileMenu.addItem(.separator())
-        fileMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        fileMenu.addItem(withTitle: L("Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileMenuItem.submenu = fileMenu
         menu.addItem(fileMenuItem)
         let editMenuItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
-        let redo = editMenu.addItem(withTitle: "Redo", action: NSSelectorFromString("redo:"), keyEquivalent: "z"); redo.keyEquivalentModifierMask = [.command, .shift]
+        let editMenu = NSMenu(title: L("Edit"))
+        editMenu.addItem(withTitle: L("Undo"), action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        let redo = editMenu.addItem(withTitle: L("Redo"), action: NSSelectorFromString("redo:"), keyEquivalent: "z"); redo.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(.separator())
-        for (title, action, key) in [("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
+        for (title, action, key) in [(L("Cut"), "cut:", "x"), (L("Copy"), "copy:", "c"), (L("Paste"), "paste:", "v"), (L("Select All"), "selectAll:", "a")] {
             editMenu.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
         }
         editMenuItem.submenu = editMenu
         menu.addItem(editMenuItem)
         let windowMenuItem = NSMenuItem()
-        let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        let windowMenu = NSMenu(title: L("Window"))
+        windowMenu.addItem(withTitle: L("Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: L("Zoom"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         windowMenu.addItem(.separator())
-        windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        windowMenu.addItem(withTitle: L("Bring All to Front"), action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         windowMenuItem.submenu = windowMenu; menu.addItem(windowMenuItem); NSApp.windowsMenu = windowMenu
         let helpMenuItem = NSMenuItem()
-        let helpMenu = NSMenu(title: "Help")
-        addMenuItem(helpMenu, "Getting Started…", #selector(showQuickStart), symbol: "questionmark.circle")
-        addMenuItem(helpMenu, "Installation and User Guide", #selector(openGuide), symbol: "book")
-        addMenuItem(helpMenu, "Check Setup…", #selector(checkSetup), symbol: "checkmark.shield")
-        addMenuItem(helpMenu, "Install Finder Quick Actions…", #selector(installFinderActions), symbol: "cursorarrow.click")
-        addMenuItem(helpMenu, "Third-Party Licences", #selector(showLicences), symbol: "doc.text")
-        addMenuItem(helpMenu, "Finder Action Settings…", #selector(openFinderSettings), symbol: "gearshape")
+        let helpMenu = NSMenu(title: L("Help"))
+        addMenuItem(helpMenu, L("Getting Started…"), #selector(showQuickStart), symbol: "questionmark.circle")
+        addMenuItem(helpMenu, L("Installation and User Guide"), #selector(openGuide), symbol: "book")
+        addMenuItem(helpMenu, L("Check Setup…"), #selector(checkSetup), symbol: "checkmark.shield")
+        addMenuItem(helpMenu, L("Install Finder Quick Actions…"), #selector(installFinderActions), symbol: "cursorarrow.click")
+        addMenuItem(helpMenu, L("Third-Party Licences"), #selector(showLicences), symbol: "doc.text")
+        addMenuItem(helpMenu, L("Finder Action Settings…"), #selector(openFinderSettings), symbol: "gearshape")
         helpMenuItem.submenu = helpMenu; menu.addItem(helpMenuItem)
         NSApp.helpMenu = helpMenu
         NSApp.mainMenu = menu
@@ -180,7 +181,6 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         start.isEnabled = false
         reveal.isHidden = true
         reportButton.isHidden = true
-        var args = Array(CommandLine.arguments.dropFirst()).filter { !$0.hasPrefix("-psn_") }
         here = preferences.string(forKey: "outputMode") != "destination"
         if args.count >= 2 && args[0] == "--mode" {
             here = args[1] == "here"
@@ -199,7 +199,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
            FileManager.default.fileExists(atPath: Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/FinderActions").path),
            FinderActions.isInstalledLocation(app: Bundle.main.bundleURL, home: FileManager.default.homeDirectoryForCurrentUser) {
             do { try FinderActions.install(app: Bundle.main.bundleURL, home: FileManager.default.homeDirectoryForCurrentUser); try FormatServices.register(app: Bundle.main.bundleURL) }
-            catch { status.stringValue = "The app is ready. Finder actions need attention; use Help → Install Finder Quick Actions." }
+            catch { status.stringValue = L("The app is ready. Finder actions need attention; use Help → Install Finder Quick Actions.") }
         }
         startFolderAutomation()
         applyStartupPresentation(launchedAtLogin: launchedAtLogin, hasFiles: !args.isEmpty || !files.isEmpty || !pendingFiles.isEmpty, restoringUpdate: restoringUpdate)
@@ -227,7 +227,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         panel.allowedContentTypes = []
         panel.allowsOtherFileTypes = true
         panel.allowsMultipleSelection = true
-        panel.message = "Add files to your conversion queue"
+        panel.message = L("Add files to your conversion queue")
         if let path = preferences.string(forKey: "lastSourceFolder") { panel.directoryURL = URL(fileURLWithPath: path) }
         if panel.runModal() == .OK { appendFiles(panel.urls.map(\.path)) }
     }
@@ -242,7 +242,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.message = "A new Converted folder will be created here for this batch."
+        panel.message = L("A new Converted folder will be created here for this batch.")
         panel.directoryURL = outputURL ?? defaultFolder()
         if panel.runModal() == .OK, let url = panel.url {
             outputURL = url
@@ -262,11 +262,12 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     func refreshDestination() {
         if here { location.selectItem(at: 0) }
         else if outputURL == defaultFolder() { location.selectItem(at: 1) }
-        destination.title = "Choose…"
-        destinationSummary.stringValue = here ? "Save to: Beside source files" : "Save to: " + (outputURL ?? defaultFolder()).path
+        destination.title = L("Choose…")
+        destination.setAccessibilityLabel(destination.title)
+        destinationSummary.stringValue = here ? L("Save to: Beside source files") : L("Save to: ") + (outputURL ?? defaultFolder()).path
         destinationSummary.toolTip = destinationSummary.stringValue
-        destinationPath.stringValue = here ? "Converted files beside the originals. Existing names get a numbered suffix." : "Destination: \((outputURL ?? defaultFolder()).path)"
-        destination.toolTip = here ? "Single-file outputs go directly beside their sources. Companion files stay together in one folder." : outputURL?.path
+        destinationPath.stringValue = here ? L("Converted files beside the originals. Existing names get a numbered suffix.") : L("Destination: %@", (outputURL ?? defaultFolder()).path)
+        destination.toolTip = here ? L("Single-file outputs go directly beside their sources. Companion files stay together in one folder.") : outputURL?.path
         saveDefault.isEnabled = !busy && !here
     }
 
@@ -285,7 +286,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         if let url = outputURL, !here {
             preferences.set(url.path, forKey: "defaultFolder")
             refreshDestination()
-            status.stringValue = "Default destination saved: \(url.lastPathComponent)."
+            status.stringValue = L("Default destination saved: %@.", url.lastPathComponent)
         }
     }
 
@@ -336,7 +337,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             NSWorkspace.shared.open(url)
-        } catch { status.stringValue = "Could not open default destination: \(error.localizedDescription)" }
+        } catch { status.stringValue = L("Could not open default destination: %@", error.localizedDescription) }
     }
 
     @objc func showReport() {
@@ -347,7 +348,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         guard !lastSummary.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(lastSummary, forType: .string)
-        status.stringValue = "Result summary copied."
+        status.stringValue = L("Result summary copied.")
     }
 
     @objc func checkSetup() {
@@ -355,7 +356,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         setBusy(true)
         phase = .checking
         progress.isIndeterminate = true; progress.startAnimation(nil)
-        status.stringValue = "Checking local engines and Finder action files…"
+        status.stringValue = L("Checking local engines and Finder action files…")
         launch([], script: "diagnostics.py") { _, output, error in
             self.setBusy(false)
             self.progress.stopAnimation(nil); self.progress.isIndeterminate = false
@@ -364,19 +365,19 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                   let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let checks = report["checks"] as? [[String: Any]] else {
                 self.phase = .attention
-                self.status.stringValue = "Setup check could not run: \(error.suffix(600))"
+                self.status.stringValue = L("Setup check could not run: %@", String(error.suffix(600)))
                 return
             }
             let ready = report["ok"] as? Bool == true
             self.phase = ready ? (self.files.isEmpty ? .empty : .ready) : .attention
-            self.status.stringValue = ready ? "Setup checks passed. Finder switches are managed in System Settings." : "Setup needs attention. See the checks below."
+            self.status.stringValue = ready ? L("Setup checks passed. Finder switches are managed in System Settings.") : L("Setup needs attention. See the checks below.")
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
             let text = "UltraConvert \(version)\n\(report["environment"] ?? "")\n\n" + checks.map {
                 "\($0["ok"] as? Bool == true ? "✓" : "⚠") \($0["name"] ?? "Check"): \($0["detail"] ?? "")"
             }.joined(separator: "\n\n") + "\n\n\(report["note"] ?? "")"
             let alert = NSAlert()
-            alert.messageText = ready ? "Your local setup is ready" : "Repair your setup"
-            alert.informativeText = "These checks run locally. Copying does not send anything."
+            alert.messageText = ready ? L("Your local setup is ready") : L("Repair your setup")
+            alert.informativeText = L("These checks run locally. Copying does not send anything.")
             let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 490, height: 270))
             scroll.hasVerticalScroller = true
             let view = NSTextView(frame: scroll.bounds)
@@ -385,13 +386,13 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             view.autoresizingMask = [.width]; view.isVerticallyResizable = true
             view.textContainer?.widthTracksTextView = true
             scroll.documentView = view; alert.accessoryView = scroll
-            alert.addButton(withTitle: "Done")
-            alert.addButton(withTitle: "Copy Setup Report")
-            alert.addButton(withTitle: "Finder Settings")
+            alert.addButton(withTitle: L("Done"))
+            alert.addButton(withTitle: L("Copy Setup Report"))
+            alert.addButton(withTitle: L("Finder Settings"))
             alert.beginSheetModal(for: self.window) { response in
                 if response == .alertSecondButtonReturn {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
-                    self.status.stringValue = "Setup report copied. Nothing was uploaded."
+                    self.status.stringValue = L("Setup report copied. Nothing was uploaded.")
                 }
                 if response == .alertThirdButtonReturn { self.openFinderSettings() }
             }
@@ -429,7 +430,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         catch { completion(1, "", error.localizedDescription); return }
         backend.configure(task, script: script, arguments: args)
         guard FileManager.default.isExecutableFile(atPath: task.executableURL!.path) else {
-            completion(1, "", backend.bundled ? "The app's conversion runtime is incomplete. Download a complete replacement app." : "The conversion runtime is missing. Run python3 install.py from the UltraConvert repository.")
+            completion(1, "", backend.bundled ? L("The app's conversion runtime is incomplete. Download a complete replacement app.") : L("The conversion runtime is missing. Run python3 install.py from the UltraConvert repository."))
             return
         }
         let stdout = Pipe(), stderr = Pipe()
@@ -462,7 +463,9 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             stderrGroup.wait()
             DispatchQueue.main.async {
                 self.process = nil
-                completion(task.terminationStatus, String(data: data, encoding: .utf8) ?? "", stderrCapture.text())
+                // The bounded tail can start inside a multibyte filename. Keep
+                // complete JSON lines, including the final conversion report.
+                completion(task.terminationStatus, String(decoding: data, as: UTF8.self), stderrCapture.text())
             }
         }
     }
@@ -470,7 +473,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     func loadFiles(_ selected: [String]) {
         guard !busy else { queuePendingFiles(selected); return }
         let selected = uniquePaths(selected)
-        guard selected.count <= 1000 else { status.stringValue = "Select at most 1,000 files per batch."; return }
+        guard selected.count <= 1000 else { status.stringValue = L("Select at most 1,000 files per batch."); return }
         guard !selected.isEmpty else { clearFiles(); return }
         for (key, popup) in selectors {
             if let value = popup.selectedItem?.representedObject as? String { draftTargets[key] = value }
@@ -490,7 +493,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         setBusy(true)
         phase = .inspecting
         refreshQueue()
-        status.stringValue = "Recognising \(selected.count) \(selected.count == 1 ? "file" : "files")…"
+        status.stringValue = selected.count == 1 ? L("Recognising 1 file…") : L("Recognising %ld files…", selected.count)
         progress.isIndeterminate = true; progress.startAnimation(nil)
         reveal.isHidden = true
         launch(["--inspect", "--jobs", String(jobs.indexOfSelectedItem + 1), "--"] + files) { code, output, error in
@@ -501,7 +504,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                   let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let infos = parsed["files"] as? [[String: Any]] else {
                 self.phase = .attention
-                self.status.stringValue = code == 130 ? "Recognition cancelled. Add files to try again." : "Could not inspect files: \(error.suffix(1200))"
+                self.status.stringValue = code == 130 ? L("Recognition cancelled. Add files to try again.") : L("Could not inspect files: %@", String(error.suffix(1200)))
                 self.start.isEnabled = false
                 self.refreshQueue()
                 return
@@ -528,26 +531,26 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         for key in ["image", "document", "video", "audio", "geo", "config"] {
             guard let items = groups[key], let initial = items.first?["targets"] as? [String] else { continue }
             let common = initial.filter { target in items.allSatisfy { ($0["targets"] as? [String] ?? []).contains(target) } }
-            let names = ["image": "Images", "document": "Documents & ebooks", "video": "Video", "audio": "Audio", "geo": "Geospatial", "config": "Structured data"]
+            let names = ["image": L("Images"), "document": L("Documents & ebooks"), "video": L("Video"), "audio": L("Audio"), "geo": L("Geospatial"), "config": L("Structured data")]
             let symbols = ["image": "photo", "document": "doc.text", "video": "film", "audio": "waveform", "geo": "map", "config": "curlybraces"]
             let image = NSImageView(image: NSImage(systemSymbolName: symbols[key]!, accessibilityDescription: nil)!)
             image.widthAnchor.constraint(equalToConstant: 18).isActive = true
             let label = NSTextField(labelWithString: "\(names[key]!) · \(items.count)")
             label.font = .systemFont(ofSize: 13, weight: .medium)
             let popup = NSPopUpButton()
-            popup.addItems(withTitles: common.map { $0 == "alac" ? "ALAC (lossless .m4a)" : $0.uppercased() })
+            popup.addItems(withTitles: common.map { $0 == "alac" ? L("ALAC (lossless .m4a)") : $0.uppercased() })
             for (index, format) in common.enumerated() { popup.item(at: index)?.representedObject = format }
             let remembered = preferences.dictionary(forKey: "formats") as? [String: String] ?? [:]
             let preferred = [presetFormat, draftTargets[key], remembered[key], defaults[key]]
                 .compactMap { $0 }.first { common.contains($0) }
             if let preferred, let index = common.firstIndex(of: preferred) { popup.selectItem(at: index) }
             popup.target = self; popup.action = #selector(formatChanged(_:))
-            popup.setAccessibilityLabel("\(names[key]!) output format")
+            popup.setAccessibilityLabel(L("%@ output format", names[key]!))
             let heading = NSStackView(views: [image, label]); heading.spacing = 8
             let row = NSStackView(views: [heading, popup])
             row.orientation = .vertical; row.alignment = .leading; row.spacing = 4
             let advice = uiLabel(FormatCatalog.advice(popup.selectedItem?.representedObject as? String ?? "", surround: items.contains { ($0["channels"] as? Int ?? 0) > 2 }), size: 13, color: .labelColor)
-            advice.isSelectable = true; advice.setAccessibilityLabel("Format advice for " + names[key]!)
+            advice.isSelectable = true; advice.setAccessibilityLabel(L("Format advice for %@", names[key]!))
             row.addArrangedSubview(advice); advice.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true; formatExplanations[key] = advice
             if ["audio", "video", "image"].contains(key) {
                 let quality = CompressionControl(category: key, target: popup.selectedItem?.representedObject as? String ?? "", infos: items, preferences: preferences)
@@ -563,11 +566,11 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             selectors[key] = popup
         }
         crs.isHidden = groups["geo"] == nil; crsLabel.isHidden = crs.isHidden
-        formatReviewHint.stringValue = selectors.count > 1 ? "\(selectors.count) file types · scroll this panel to review every format and quality setting." : "Formats are detected from file contents where possible."
+        formatReviewHint.stringValue = selectors.count > 1 ? L("%ld file types · scroll this panel to review every format and quality setting.", selectors.count) : L("Formats are detected from file contents where possible.")
         refreshPlan()
-        if let presetFormat, canConvert { status.stringValue += " \(presetFormat.uppercased()) selected." }
+        if let presetFormat, canConvert { status.stringValue += L(" %@ selected.", presetFormat.uppercased()) }
         presetFormat = nil
-        summary.stringValue = "Right-click a file to reveal its original, copy its name or remove it from the queue. Originals and existing outputs are kept."
+        summary.stringValue = L("Right-click a file to reveal its original, copy its name or remove it from the queue. Originals and existing outputs are kept.")
         refreshDestination()
         refreshQueue()
         InterfaceMotion.reveal(formats)
@@ -592,8 +595,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         fileTable.reloadData()
         progress.doubleValue = 0
         progress.isIndeterminate = true; progress.startAnimation(nil)
-        status.stringValue = "Converting…"
-        summary.stringValue = "You can cancel. Completed outputs will be kept."
+        status.stringValue = L("Converting…")
+        summary.stringValue = L("You can cancel. Completed outputs will be kept.")
         var args = ["--plan", planURL.path, "--jobs", String(jobs.indexOfSelectedItem + 1), "--progress"]
         args += here ? ["--here"] : ["--output", (outputURL ?? defaultFolder()).path]
         if skipSame.state == .on { args += ["--skip-same"] }
@@ -615,7 +618,10 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                 self.reportURLs = (report["reports"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
                 self.publishedURLs = (report["result_files"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
                 self.resultsHere = report["placement"] as? String == "here"
-                self.status.stringValue = "\(report["success"] ?? 0) converted, \(report["skipped"] ?? 0) skipped, \(report["failed"] ?? 0) failed. \(code == 130 ? "Cancelled." : "")"
+                let totals = L("%ld converted, %ld skipped, %ld failed.", report["success"] as? Int ?? 0,
+                               report["skipped"] as? Int ?? 0, report["failed"] as? Int ?? 0)
+                    + (code == 130 ? " " + L("Cancelled.") : "")
+                self.status.stringValue = totals
                 let results = report["results"] as? [[String: Any]] ?? []
                 for item in results { self.updateOutcome(item) }
                 self.phase = ((report["failed"] as? Int ?? 0) > 0 || code == 130) ? .attention : .complete
@@ -627,24 +633,29 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                 }
                 if (report["report_failures"] as? Int ?? 0) > 0 {
                     self.phase = .attention
-                    self.summary.stringValue = "Some reports could not be saved. Check each file in the queue. Completed outputs are safe."
+                    self.summary.stringValue = L("Some reports could not be saved. Check each file in the queue. Completed outputs are safe.")
                 } else if self.reportURLs.isEmpty {
-                    self.summary.stringValue = errors.isEmpty ? "Originals retained. No conversion report saved." : "Review errors in the queue. Retry Failed selects only those files. No conversion report saved."
+                    self.summary.stringValue = errors.isEmpty ? L("Originals retained. No conversion report saved.") : L("Review errors in the queue. Retry Failed selects only those files. No conversion report saved.")
                 } else if !errors.isEmpty {
-                    self.summary.stringValue = "\(errors.count) \(errors.count == 1 ? "file needs" : "files need") attention. Right-click a failed file to copy its error details, or open Report. Retry Failed loads only those files for review."
+                    self.summary.stringValue = (errors.count == 1 ? L("1 file needs attention.") : L("%ld files need attention.", errors.count))
+                        + " " + L("Right-click a failed file to copy its error details, or open Report. Retry Failed loads only those files for review.")
                 } else if self.publishedURLs.isEmpty {
-                    self.summary.stringValue = "No new files were created. Matching files stayed at their original locations; see Report for details."
+                    self.summary.stringValue = L("No new files were created. Matching files stayed at their original locations; see Report for details.")
+                } else if self.resultsHere {
+                    self.summary.stringValue = L("Saved beside the originals. Companion files use one folder. Reports are kept separately; click Report for details.")
                 } else {
-                    self.summary.stringValue = self.resultsHere ? "Saved beside the originals. Companion files use one folder. Reports are kept separately; click Report for details." : "Saved in \(self.resultURLs.count) output folder(s). Originals retained. Click Report for format notes."
+                    self.summary.stringValue = self.resultURLs.count == 1
+                        ? L("Saved in one output folder. Originals retained. Click Report for format notes.")
+                        : L("Saved in %ld output folders. Originals retained. Click Report for format notes.", self.resultURLs.count)
                 }
                 self.reveal.isHidden = self.publishedURLs.isEmpty
                 self.reportButton.isHidden = self.reportURLs.isEmpty
-                self.lastSummary = "UltraConvert: \(report["success"] ?? 0) converted, \(report["skipped"] ?? 0) skipped, \(report["failed"] ?? 0) failed.\(code == 130 ? " Cancelled." : "")"
+                self.lastSummary = "UltraConvert: " + totals
                 self.progress.doubleValue = 1
                 if self.openAfter.state == .on && !self.publishedURLs.isEmpty { self.showResults() }
             } else {
                 self.phase = .attention
-                self.status.stringValue = "Conversion stopped (exit \(code))."
+                self.status.stringValue = L("Conversion stopped (exit %ld).", Int(code))
                 self.summary.stringValue = String(error.suffix(1200))
             }
             self.refreshPresentation()
@@ -661,21 +672,24 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             if event["event"] as? String == "estimating", isEstimatingSize, cancel.isEnabled,
                let sample = event["sample"] as? Int, let total = event["total"] as? Int,
                (1...3).contains(total), (1...total).contains(sample) {
-                status.stringValue = "Estimating size · sampling scene \(sample) of \(total)…"
+                status.stringValue = L("Estimating size · sampling scene %ld of %ld…", sample, total)
             }
             if event["event"] as? String == "encoding", phase == .converting, cancel.isEnabled,
                let fraction = event["fraction"] as? Double, fraction.isFinite, (0...0.99).contains(fraction) {
                 progress.stopAnimation(nil); progress.isIndeterminate = false
                 progress.doubleValue = max(progress.doubleValue, fraction)
-                status.stringValue = "Encoding video/audio… \(Int(progress.doubleValue * 100))%"
+                status.stringValue = L("Encoding video/audio… %ld%%", Int(progress.doubleValue * 100))
             }
-            if event["event"] as? String == "file", let completed = event["completed"] as? Double, let total = event["total"] as? Double {
+            if event["event"] as? String == "file", let completed = event["completed"] as? Int,
+               let total = event["total"] as? Int, (1...1000).contains(total), (1...total).contains(completed) {
                 progress.stopAnimation(nil); progress.isIndeterminate = false
-                progress.doubleValue = completed / max(total, 1)
+                progress.doubleValue = Double(completed) / Double(total)
                 let result = event["result"] as? [String: Any] ?? [:]
                 updateOutcome(result)
                 scheduleOutcomeRefresh()
-                status.stringValue = "\(Int(completed)) of \(Int(total)) processed · \(result["name"] ?? "file")"
+                if !busy || cancel.isEnabled {
+                    status.stringValue = L("%ld of %ld processed · %@", completed, total, result["name"] as? String ?? L("file"))
+                }
             }
         }
     }
@@ -683,15 +697,15 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     func updateOutcome(_ item: [String: Any]) {
         guard let path = item["path"] as? String else { return }
         if let error = item["error"] as? String { outcomes[path] = (error, true) }
-        else if item["skipped"] as? Bool == true { outcomes[path] = ("Skipped · already in target format", false) }
-        else if item["success"] as? Bool == true { outcomes[path] = ("Converted to \((item["target"] as? String ?? "").uppercased())", false) }
+        else if item["skipped"] as? Bool == true { outcomes[path] = (L("Skipped · already in target format"), false) }
+        else if item["success"] as? Bool == true { outcomes[path] = (L("Converted to %@", (item["target"] as? String ?? "").uppercased()), false) }
         if let output = item["output"] as? String, !output.isEmpty { outputBySource[path] = URL(fileURLWithPath: output) }
         if let row = rowByPath[path] { changedRows.insert(row) }
     }
 
-    @objc func cancelConversion() { process?.terminate(); status.stringValue = "Cancelling…"; cancel.isEnabled = false }
+    @objc func cancelConversion() { process?.terminate(); status.stringValue = L("Cancelling…"); cancel.isEnabled = false }
     @objc func showResults() {
-        guard !publishedURLs.isEmpty else { status.stringValue = "No new outputs in this batch. Check the queue for skipped or failed files."; return }
+        guard !publishedURLs.isEmpty else { status.stringValue = L("No new outputs in this batch. Check the queue for skipped or failed files."); return }
         if resultsHere && !publishedURLs.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(Array(publishedURLs.prefix(8))) }
         else if resultURLs.count > 1 { NSWorkspace.shared.activateFileViewerSelecting(Array(resultURLs.prefix(8))) }
         else if let url = resultURL { NSWorkspace.shared.open(url) }

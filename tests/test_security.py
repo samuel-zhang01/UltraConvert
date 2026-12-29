@@ -1,6 +1,7 @@
 """Adversarial regressions exercising parser boundaries and real engine policy."""
 
 import http.server
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,20 @@ import structured
 
 
 class SecurityTests(unittest.TestCase):
+    def test_duplicate_plist_keys_never_discard_data(self):
+        source = self.work / "nested.plist"
+        output = self.work / "nested.json"
+        for encoding in (plistlib.FMT_XML, plistlib.FMT_BINARY):
+            with self.subTest(encoding=encoding):
+                original = {"nested": [{"first": 1, "other": 2}]}
+                raw = plistlib.dumps(original, fmt=encoding)
+                source.write_bytes(raw)
+                self.assertEqual(structured.load(source, "plist"), original)
+                source.write_bytes(raw.replace(b"other", b"first"))
+                with self.assertRaises((ValueError, plistlib.InvalidFileException)):
+                    structured.convert(source, "plist", output, "json")
+                self.assertFalse(output.exists())
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="ultraconvert-adversarial-")
         self.work = Path(self.temp.name)

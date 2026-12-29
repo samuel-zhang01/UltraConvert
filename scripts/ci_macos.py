@@ -3,6 +3,7 @@
 
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,51 @@ def run(args, **kwargs):
     subprocess.run([str(value) for value in args], cwd=ROOT, check=True, **kwargs)
 
 
+def check_localizations(work, app):
+    # Keep the test binary separate from the sealed release payload.
+    contents = work / "LanguageTests.app/Contents"
+    binary = contents / "MacOS/LanguageTests"
+    binary.parent.mkdir(parents=True)
+    (contents / "Info.plist").write_bytes(
+        plistlib.dumps(
+            {
+                "CFBundleIdentifier": "local.ultraconvert.tests.language",
+                "CFBundleExecutable": "LanguageTests",
+                "CFBundleDevelopmentRegion": "en",
+                "CFBundlePackageType": "APPL",
+            }
+        )
+    )
+    for relative in package_app.localized_resources():
+        destination = contents / "Resources" / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes((app / "Contents/Resources" / relative).read_bytes())
+    run(
+        [
+            "xcrun",
+            "swiftc",
+            "-parse-as-library",
+            "-D",
+            "ULTRACONVERT_INTERFACE_TESTS",
+            "-framework",
+            "AppKit",
+            *package_app.APP_SOURCES,
+            ROOT / "tests/test_localization.swift",
+            "-o",
+            binary,
+        ]
+    )
+    for language in ("en", "fr", "fr_CA", "de"):
+        run(
+            [
+                binary,
+                "fr" if language.startswith("fr") else "en",
+                "-AppleLanguages",
+                f"({language})",
+            ]
+        )
+
+
 def main():
     if sys.platform != "darwin" or sys.version_info[:2] != (3, 15):
         raise RuntimeError("Native CI requires macOS with Python 3.15 and installed public engines")
@@ -30,6 +76,7 @@ def main():
         # Compile/sign only a disposable ad-hoc development app. Do not launch
         # its normal entrypoint or call install.main/install_payload.
         app = package_app.build_app(work)
+        check_localizations(work, app)
         native = app / "Contents/MacOS/UltraConvert"
         version = subprocess.check_output([str(native), "--version"], text=True).strip()
         if version != (ROOT / "VERSION").read_text().strip():

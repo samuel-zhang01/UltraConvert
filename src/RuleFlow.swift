@@ -108,9 +108,9 @@ final class RuleDragHandle: NSImageView, NSDraggingSource {
     init(token: String) {
         self.token = token
         super.init(frame: .zero)
-        image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: "Drag to reorder action")
-        toolTip = "Drag this grip to another action. Move Up and Move Down also work with the keyboard."
-        setAccessibilityLabel("Drag to reorder action; keyboard users can use Move Up or Move Down")
+        image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: L("Drag to reorder action"))
+        toolTip = L("Drag this grip to another action. Move Up and Move Down also work with the keyboard.")
+        setAccessibilityLabel(L("Drag to reorder action; keyboard users can use Move Up or Move Down"))
         NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 24), heightAnchor.constraint(equalToConstant: 24)])
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -136,7 +136,7 @@ enum RuleFlowExample {
         var format = inputFormat(rule)
         return rule.steps.map { step in
             if step.kind == .convert { format = step.value }
-            else { name = (try? RuleNaming.render(step.value, name: name, format: format, date: date)) ?? "Invalid name template" }
+            else { name = (try? RuleNaming.render(step.value, name: name, format: format, date: date)) ?? L("Invalid name template") }
             return name + "." + FormatCatalog.outputExtension(format)
         }
     }

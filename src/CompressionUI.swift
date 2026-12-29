@@ -21,35 +21,44 @@ enum CompressionQuality {
         let bytes = duration * Double(kbps) * 1000 / 8
         return bytes.isFinite && bytes > 0 ? bytes : nil
     }
-    static func sourceComparison(bytes: Double, infos: [[String: Any]]) -> String {
-        let sizes = infos.compactMap { info -> Double? in
-            guard let number = info["size_bytes"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-            return number.doubleValue
+    static func total(_ key: String, infos: [[String: Any]]) -> Double? {
+        var sum = 0.0
+        for info in infos {
+            guard let number = info[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  number.doubleValue.isFinite, number.doubleValue > 0 else { return nil }
+            sum += number.doubleValue
         }
-        guard !sizes.isEmpty, sizes.count == infos.count, sizes.allSatisfy({ $0.isFinite && $0 > 0 }) else { return "" }
-        let original = sizes.reduce(0, +)
-        guard original.isFinite, bytes.isFinite, bytes > 0 else { return "" }
+        return sum.isFinite && sum > 0 ? sum : nil
+    }
+    static func sourceComparison(bytes: Double, infos: [[String: Any]]) -> String {
+        sourceComparison(bytes: bytes, original: total("size_bytes", infos: infos), count: infos.count)
+    }
+    static func sourceComparison(bytes: Double, original: Double?, count: Int) -> String {
+        guard let original, original.isFinite, original > 0, bytes.isFinite, bytes > 0 else { return "" }
         let size = ByteCountFormatter.string(fromByteCount: Int64(min(original, Double(Int64.max / 2))), countStyle: .file)
         let change = (bytes / original - 1) * 100
         guard change.isFinite else { return "" }
-        let relation = abs(change) < 1 ? "about the same size" : "about \(abs(change).formatted(.number.precision(.fractionLength(0))))% \(change < 0 ? "smaller" : "larger")"
-        return "Source\(infos.count == 1 ? "" : "s"): \(size) · \(relation)."
+        let percent = abs(change).formatted(.number.precision(.fractionLength(0)))
+        let relation = abs(change) < 1 ? L("about the same size")
+            : (change < 0 ? L("about %@%% smaller", percent) : L("about %@%% larger", percent))
+        return count == 1 ? L("Source: %@ · %@.", size, relation) : L("Sources: %@ · %@.", size, relation)
     }
 }
 
 final class CompressionControl: NSView {
     let category: String
     let preferences: UserDefaults
-    let custom = NSButton(checkboxWithTitle: "Custom quality", target: nil, action: nil)
+    let custom = NSButton(checkboxWithTitle: L("Custom quality"), target: nil, action: nil)
     let slider = NSSlider(value: 75, minValue: 1, maxValue: 100, target: nil, action: nil)
     let valueLabel = uiLabel("", size: 13, weight: .medium)
     let estimate = uiLabel("", size: 13, color: .labelColor)
     let skipNotice = uiLabel("", size: 13, color: .secondaryLabelColor)
-    let sampleButton = NSButton(title: "Estimate Size…", target: nil, action: nil)
+    let sampleButton = NSButton(title: L("Estimate Size…"), target: nil, action: nil)
     let adjustment = NSStackView()
     var target: String { didSet { if oldValue != target { activeCache = nil } } }
     var infos: [[String: Any]] { didSet { activeCache = nil } }
-    private var activeCache: [[String: Any]]?
+    private var activeCache: [[String: Any]]? { didSet { audioTotals = nil } }
+    private var audioTotals: (duration: Double?, bytes: Double?)?
     private var enabled = true
     var pendingSave: DispatchWorkItem?
     var estimateAction: ((CompressionControl) -> Void)?
@@ -78,8 +87,8 @@ final class CompressionControl: NSView {
     }
     var canSample: Bool {
         guard category == "video", CompressionQuality.video.contains(target), conversionInfos.count == 1,
-              let duration = conversionInfos.first?["duration"] as? Double else { return false }
-        return duration.isFinite && duration > 0 && quality != nil && estimateAction != nil
+              CompressionQuality.total("duration", infos: conversionInfos) != nil else { return false }
+        return quality != nil && estimateAction != nil
     }
     var quality: Int? { !custom.isHidden && custom.state == .on ? Int(slider.doubleValue.rounded()) : nil }
 
@@ -89,19 +98,20 @@ final class CompressionControl: NSView {
         let saved = (preferences.dictionary(forKey: "compressionQuality")?[category] as? Int).flatMap { (1...100).contains($0) ? $0 : nil }
         slider.doubleValue = Double(saved ?? 75); custom.state = saved == nil ? .off : .on
         custom.target = self; custom.action = #selector(changed(_:)); custom.font = .systemFont(ofSize: 13)
-        custom.setAccessibilityLabel("Custom quality for \(category) output")
+        let categoryTitle = FormatCatalog.groups.first { $0.id == category }?.title ?? category
+        custom.setAccessibilityLabel(L("Custom quality for %@ output", categoryTitle))
         slider.target = self; slider.action = #selector(changed(_:)); slider.isContinuous = true
-        slider.setAccessibilityLabel("\(category.capitalized) quality, smaller file to higher quality")
-        slider.toolTip = "Encoder quality, not a percentage of file size. Even 100 may still be lossy. Higher settings cannot restore detail missing from the source."
+        slider.setAccessibilityLabel(L("%@ quality, smaller file to higher quality", categoryTitle))
+        slider.toolTip = L("Encoder quality, not a percentage of file size. Even 100 may still be lossy. Higher settings cannot restore detail missing from the source.")
         let header = NSStackView(views: [custom, NSView(), valueLabel]); header.spacing = 8
         adjustment.orientation = .vertical; adjustment.alignment = .leading; adjustment.spacing = 6
-        let ends = NSStackView(views: [uiLabel("Smaller", size: 13, color: .secondaryLabelColor), NSView(), uiLabel("Higher quality", size: 13, color: .secondaryLabelColor)])
+        let ends = NSStackView(views: [uiLabel(L("Smaller"), size: 13, color: .secondaryLabelColor), NSView(), uiLabel(L("Higher quality"), size: 13, color: .secondaryLabelColor)])
         ends.spacing = 8
         adjustment.addArrangedSubview(slider); adjustment.addArrangedSubview(ends)
         slider.widthAnchor.constraint(equalTo: adjustment.widthAnchor).isActive = true
         ends.widthAnchor.constraint(equalTo: adjustment.widthAnchor).isActive = true
         sampleButton.target = self; sampleButton.action = #selector(requestEstimate)
-        sampleButton.toolTip = "Encode short temporary samples to estimate the size at this quality."
+        sampleButton.toolTip = L("Encode short temporary samples to estimate the size at this quality.")
         let stack = NSStackView(views: [skipNotice, header, adjustment, sampleButton, estimate]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8
         pin(stack, in: self, inset: 0)
         for view in [skipNotice, header, adjustment, estimate] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
@@ -159,46 +169,60 @@ final class CompressionControl: NSView {
         setEnabled(enabled)
         skipNotice.isHidden = skipped == 0
         skipNotice.stringValue = active.isEmpty
-            ? "All match. Turn off Skip in Batch options to convert again."
-            : "\(skipped) of \(infos.count) already match and will be skipped."
+            ? L("All match. Turn off Skip in Batch options to convert again.")
+            : L("%ld of %ld already match and will be skipped.", skipped, infos.count)
         custom.isHidden = !supported; adjustment.isHidden = !supported || custom.state == .off
         valueLabel.isHidden = adjustment.isHidden
         if let rates = CompressionQuality.audio[target] {
             slider.numberOfTickMarks = rates.count; slider.allowsTickMarkValuesOnly = true
-            valueLabel.stringValue = "\(CompressionQuality.bitrate(target, quality: Int(slider.doubleValue.rounded())) ?? 0) kb/s"
+            valueLabel.stringValue = L("%ld kb/s", CompressionQuality.bitrate(target, quality: Int(slider.doubleValue.rounded())) ?? 0)
         } else {
             slider.numberOfTickMarks = 0; slider.allowsTickMarkValuesOnly = false
             valueLabel.stringValue = "\(Int(slider.doubleValue.rounded())) / 100"
         }
+        slider.setAccessibilityValueDescription(valueLabel.stringValue)
         estimate.isHidden = !supported || custom.state == .off
         let videoEstimate = canSample
         sampleButton.isHidden = estimate.isHidden || !videoEstimate
-        sampleButton.title = sampleResult == nil ? "Estimate Size…" : "Estimate Again…"
+        sampleButton.title = sampleResult == nil ? L("Estimate Size…") : L("Estimate Again…")
         guard supported, let quality else { estimate.stringValue = ""; return }
         guard !active.isEmpty || infos.isEmpty else {
-            estimate.stringValue = "No output will be created for this group."
+            estimate.stringValue = L("No output will be created for this group.")
             return
         }
         if let bitrate = CompressionQuality.bitrate(target, quality: quality) {
-            let durations = active.compactMap { $0["duration"] as? Double }.filter { $0.isFinite && $0 > 0 }
-            if durations.count == active.count, !durations.isEmpty,
-               let bytes = CompressionQuality.estimatedAudioBytes(duration: durations.reduce(0, +), format: target, quality: quality) {
+            // Aggregate only when the selected inputs or skip policy change,
+            // so a continuous slider drag stays constant-time for large batches.
+            if audioTotals == nil {
+                audioTotals = (CompressionQuality.total("duration", infos: active),
+                               CompressionQuality.total("size_bytes", infos: active))
+            }
+            if let duration = audioTotals?.duration,
+               let bytes = CompressionQuality.estimatedAudioBytes(duration: duration, format: target, quality: quality) {
                 let amount = ByteCountFormatter.string(fromByteCount: Int64(min(bytes, Double(Int64.max / 2))), countStyle: .file)
-                let comparison = CompressionQuality.sourceComparison(bytes: bytes, infos: active)
-                estimate.stringValue = "Estimated audio size ≈ \(amount)\(active.count > 1 ? " total for \(active.count) files" : "")\n\(comparison.isEmpty ? "" : comparison + "\n")Based on duration and bitrate. The actual size varies, especially for short clips."
-            } else { estimate.stringValue = "\(bitrate) kb/s target. Size estimate needs a known duration; actual size varies. Custom audio uses 48 kHz." }
+                let comparison = CompressionQuality.sourceComparison(bytes: bytes, original: audioTotals?.bytes, count: active.count)
+                let headline = active.count > 1
+                    ? L("Estimated audio size ≈ %@ total for %ld files", amount, active.count)
+                    : L("Estimated audio size ≈ %@", amount)
+                let detail = L("Based on duration and bitrate. The actual size varies, especially for short clips.")
+                estimate.stringValue = [headline, comparison, detail].filter { !$0.isEmpty }.joined(separator: "\n")
+            } else {
+                estimate.stringValue = L("%ld kb/s target. Size estimate needs a known duration; actual size varies. Custom audio uses 48 kHz.", bitrate)
+            }
         } else if videoEstimate {
             if let sampleResult, sampleResult.key == estimateKey {
                 estimate.stringValue = sampleResult.text
             } else {
                 estimate.stringValue = sampleResult == nil
-                    ? "Estimate Size samples up to 12 seconds of video. Your original stays unchanged."
-                    : "Settings or source changed. Estimate again for this selection."
+                    ? L("Estimate Size samples up to 12 seconds of video. Your original stays unchanged.")
+                    : L("Settings or source changed. Estimate again for this selection.")
             }
         } else if CompressionQuality.video.contains(target), active.count == 1 {
-            estimate.stringValue = "Size estimate unavailable: this video’s duration could not be read. You can still try converting it."
+            estimate.stringValue = L("Size estimate unavailable: this video’s duration could not be read. You can still try converting it.")
         } else {
-            estimate.stringValue = "\(target.uppercased()) quality \(quality). Even 100 may be lossy. Size depends on \(CompressionQuality.images.contains(target) ? "image detail" : "picture detail and motion"); no reliable estimate before encoding.\(CompressionQuality.video.contains(target) ? " Audio, if present, uses 48 kHz." : "")"
+            estimate.stringValue = CompressionQuality.images.contains(target)
+                ? L("%@ quality %ld. Even 100 may be lossy. Size depends on image detail; no reliable estimate before encoding.", target.uppercased(), quality)
+                : L("%@ quality %ld. Even 100 may be lossy. Size depends on picture detail and motion; no reliable estimate before encoding. Audio, if present, uses 48 kHz.", target.uppercased(), quality)
         }
     }
     func setEnabled(_ enabled: Bool) {
@@ -239,7 +263,7 @@ extension ConverterApp {
         setBusy(true)
         progress.doubleValue = 0
         progress.isIndeterminate = true; progress.startAnimation(nil)
-        status.stringValue = "Estimating size from short video samples…"
+        status.stringValue = L("Estimating size from short video samples…")
         launch(["--estimate-video-size", "--progress", "--to", target, "--quality", String(quality), "--", path]) { code, output, error in
             let result = output.split(separator: "\n").last.flatMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
             let text: String
@@ -247,12 +271,14 @@ extension ConverterApp {
                let seconds = result?["sample_seconds"] as? Double, seconds.isFinite, seconds > 0 {
                 let amount = ByteCountFormatter.string(fromByteCount: Int64(min(bytes, Double(Int64.max / 2))), countStyle: .file)
                 let comparison = CompressionQuality.sourceComparison(bytes: bytes, infos: sourceInfos)
-                text = "Estimated \(target.uppercased()) size ≈ \(amount)\n\(comparison.isEmpty ? "" : comparison + "\n")Sampled \(seconds.formatted(.number.precision(.fractionLength(0...1)))) s. Actual size may vary."
+                let headline = L("Estimated %@ size ≈ %@", target.uppercased(), amount)
+                let detail = L("Sampled %@ s. Actual size may vary.", seconds.formatted(.number.precision(.fractionLength(0...1))))
+                text = [headline, comparison, detail].filter { !$0.isEmpty }.joined(separator: "\n")
             } else if code == 130 {
-                text = "Size estimate cancelled. You can try again."
+                text = L("Size estimate cancelled. You can try again.")
             } else {
-                let detail = result?["error"] as? String ?? (error.isEmpty ? "The video could not be sampled." : error)
-                text = "Size estimate unavailable. " + String(detail.prefix(240)) + "\nYou can still try converting the file."
+                let detail = result?["error"] as? String ?? (error.isEmpty ? L("The video could not be sampled.") : error)
+                text = L("Size estimate unavailable. %@\nYou can still try converting the file.", String(detail.prefix(240)))
             }
             control.sampleResult = (key, text)
             control.refresh()

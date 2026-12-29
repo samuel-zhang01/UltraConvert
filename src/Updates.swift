@@ -17,10 +17,10 @@ protocol UpdateManaging: AnyObject {
 
 struct UpdateSafety {
     static func reason(manualBusy: Bool, automationBusy: Bool, previewCount: Int, unsavedRule: Bool, pendingJobs: Int = 0) -> String? {
-        if manualBusy { return "A conversion or file check is still running. The update will wait for it to finish." }
-        if automationBusy || pendingJobs > 0 { return "Folder-rule work is running or queued. The update will wait for it to finish." }
-        if previewCount > 0 { return "A rule preview is still running. The update will wait for it to finish." }
-        if unsavedRule { return "Save your rule changes or discard them before installing an update." }
+        if manualBusy { return L("A conversion or file check is still running. The update will wait for it to finish.") }
+        if automationBusy || pendingJobs > 0 { return L("Folder-rule work is running or queued. The update will wait for it to finish.") }
+        if previewCount > 0 { return L("A rule preview is still running. The update will wait for it to finish.") }
+        if unsavedRule { return L("Save your rule changes or discard them before installing an update.") }
         return nil
     }
 }
@@ -30,7 +30,7 @@ final class AppUpdater: NSObject, UpdateManaging {
     var blockedReason: () -> String? = { nil }
     var beforeRelaunch: () -> Void = {}
     var onChange: (() -> Void)?
-    private(set) var status = "Signed updates are downloaded from GitHub."
+    private(set) var status = L("Signed updates are downloaded from GitHub.")
     private(set) var isRelaunching = false
     private var deferredInstall: (() -> Void)?
     private var readyOnQuit: String?
@@ -49,9 +49,9 @@ final class AppUpdater: NSObject, UpdateManaging {
             controller.updater.observe(\.automaticallyDownloadsUpdates, options: [.new]) { [weak self] _, _ in DispatchQueue.main.async { self?.changed() } }
         ]
         do { try controller.updater.start() }
-        catch { status = "Updates could not start: " + error.localizedDescription; changed() }
+        catch { status = L("Updates could not start: ") + error.localizedDescription; changed() }
 #else
-        status = "Updates are available in the installed release app."
+        status = L("Updates are available in the installed release app.")
 #endif
     }
     var canCheck: Bool {
@@ -105,7 +105,7 @@ final class AppUpdater: NSObject, UpdateManaging {
     func checkNow() {
         if let reason = blockedReason() {
             status = reason; changed()
-            let alert = NSAlert(); alert.messageText = "Finish your work before updating"; alert.informativeText = reason; alert.runModal(); return
+            let alert = NSAlert(); alert.messageText = L("Finish your work before updating"); alert.informativeText = reason; alert.runModal(); return
         }
         if let install = deferredInstall { deferredInstall = nil; isRelaunching = true; install(); return }
 #if canImport(Sparkle)
@@ -119,18 +119,18 @@ final class AppUpdater: NSObject, UpdateManaging {
         deferredInstall = nil; isRelaunching = true; install()
     }
     func prepareRelaunch(installHandler: @escaping () -> Void) -> Bool {
-        if let reason = blockedReason() { deferredInstall = installHandler; status = "Update ready. " + reason; changed(); return true }
+        if let reason = blockedReason() { deferredInstall = installHandler; status = L("Update ready. ") + reason; changed(); return true }
         isRelaunching = true; return false
     }
     func downloadedForQuit(version: String) {
         readyOnQuit = version
-        status = "UltraConvert \(version) is downloaded and will install when you quit."
+        status = L("UltraConvert %@ is downloaded and will install when you quit.", version)
         changed()
     }
     func finishedCycle(error: Error?) {
         if let error { isRelaunching = false; deferredInstall = nil; readyOnQuit = nil; status = error.localizedDescription }
-        else if let version = readyOnQuit { status = "UltraConvert \(version) is downloaded and will install when you quit." }
-        else if deferredInstall == nil { status = "Update check finished. You can check again at any time." }
+        else if let version = readyOnQuit { status = L("UltraConvert %@ is downloaded and will install when you quit.", version) }
+        else if deferredInstall == nil { status = L("Update check finished. You can check again at any time.") }
         changed()
     }
 }
@@ -140,10 +140,10 @@ extension AppUpdater: SPUUpdaterDelegate {
     func allowedChannels(for updater: SPUUpdater) -> Set<String> { includesPreviews ? ["preview"] : [] }
     func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
         if let reason = blockedReason() { throw NSError(domain: "UltraConvert.Updates", code: 1, userInfo: [NSLocalizedDescriptionKey: reason]) }
-        status = "Checking GitHub for signed updates…"; changed()
+        status = L("Checking GitHub for signed updates…"); changed()
     }
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        status = "UltraConvert \(item.displayVersionString) is available."; changed()
+        status = L("UltraConvert %@ is available.", item.displayVersionString); changed()
     }
     func updater(_ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem, untilInvokingBlock installHandler: @escaping () -> Void) -> Bool {
         prepareRelaunch(installHandler: installHandler)
@@ -161,7 +161,7 @@ extension AppUpdater: SPUUpdaterDelegate {
 extension ConverterApp {
     func startUpdater() {
         updater.blockedReason = { [weak self] in
-            guard let self else { return "UltraConvert is closing." }
+            guard let self else { return L("UltraConvert is closing.") }
             return UpdateSafety.reason(manualBusy: self.busy, automationBusy: self.automation?.running == true, previewCount: self.rulesController?.previewWorkCount ?? 0, unsavedRule: self.rulesController?.hasUnsavedChanges ?? false, pendingJobs: self.automation?.pendingCount ?? 0)
         }
         updater.beforeRelaunch = { [weak self] in

@@ -31,24 +31,24 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         canvas.addSubview(stack)
 
         let title = uiLabel("UltraConvert", size: 26, weight: .semibold)
-        let subtitle = uiLabel("Convert your files. Keep your originals.", size: 13, color: .secondaryLabelColor)
+        let subtitle = uiLabel(L("Convert your files. Keep your originals."), size: 13, color: .secondaryLabelColor)
         let titles = NSStackView(views: [title, subtitle])
         titles.orientation = .vertical; titles.alignment = .leading; titles.spacing = 3
         let icon = NSImageView(image: NSApp.applicationIconImage)
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.widthAnchor.constraint(equalToConstant: 46).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 46).isActive = true
-        helpButton.title = "Getting Started…"
+        helpButton.title = L("Getting Started…")
         helpButton.bezelStyle = .rounded
-        helpButton.setAccessibilityLabel("Getting Started")
+        helpButton.setAccessibilityLabel(L("Getting Started"))
         helpButton.target = self; helpButton.action = #selector(showQuickStart)
-        helpButton.toolTip = "Learn conversion, Finder, folder rules and startup settings"
-        let rules = NSButton(title: "Folder Rules…", target: self, action: #selector(showFolderRules))
+        helpButton.toolTip = L("Learn conversion, Finder, folder rules and startup settings")
+        let rules = NSButton(title: L("Folder Rules…"), target: self, action: #selector(showFolderRules))
         rules.bezelStyle = .rounded; rules.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: nil); rules.imagePosition = .imageLeading
-        rules.setAccessibilityLabel("Folder Rules")
-        rules.toolTip = "Watch an inbox and convert new files with saved rules"
-        let settings = NSButton(title: "Settings…", target: self, action: #selector(showSettings)); settings.bezelStyle = .rounded
-        settings.setAccessibilityLabel("Settings"); settings.toolTip = "App updates, launch at login and Finder Quick Actions"
+        rules.setAccessibilityLabel(L("Folder Rules"))
+        rules.toolTip = L("Watch an inbox and convert new files with saved rules")
+        let settings = NSButton(title: L("Settings…"), target: self, action: #selector(showSettings)); settings.bezelStyle = .rounded
+        settings.setAccessibilityLabel(L("Settings")); settings.toolTip = L("App updates, launch at login and Finder Quick Actions")
         // A separate task row preserves full labels at the smallest window size.
         let brand = NSStackView(views: [icon, titles, NSView(), settings]); brand.spacing = 12
         let shortcuts = NSStackView(views: [rules, helpButton, NSView()]); shortcuts.spacing = 10
@@ -106,10 +106,10 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
     func buildQueueCard() -> NSView {
         let card = RoundedCard()
         let contents = card.contents
-        let title = uiLabel("1. Add files", size: 15, weight: .semibold)
+        let title = uiLabel(L("1. Add files"), size: 15, weight: .semibold)
         queueCount.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         queueCount.textColor = .secondaryLabelColor
-        choose.title = "Add Files…"
+        choose.title = L("Add Files…")
         styleButton(choose, symbol: "plus", action: #selector(pickFiles))
         let heading = NSStackView(views: [title, queueCount, NSView(), choose])
         heading.spacing = 8
@@ -122,8 +122,8 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         queueSurface.widthAnchor.constraint(equalTo: contents.widthAnchor).isActive = true
         queueSurface.heightAnchor.constraint(greaterThanOrEqualToConstant: 230).isActive = true
         let empty = NSStackView(views: [uiSymbol("square.and.arrow.down", size: 32),
-                                      uiLabel("Drop files here", size: 17, weight: .medium),
-                                      uiLabel("or use Add Files to choose a batch", size: 13, color: .secondaryLabelColor)])
+                                      uiLabel(L("Drop files here"), size: 17, weight: .medium),
+                                      uiLabel(L("or use Add Files to choose a batch"), size: 13, color: .secondaryLabelColor)])
         empty.orientation = .vertical; empty.spacing = 10
         empty.translatesAutoresizingMaskIntoConstraints = false
         queueSurface.addSubview(empty)
@@ -145,12 +145,13 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         fileTable.backgroundColor = .clear
         fileTable.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         fileTable.dataSource = self; fileTable.delegate = self
-        fileTable.setAccessibilityLabel("Conversion file queue")
+        fileTable.setAccessibilityLabel(L("Conversion file queue"))
         fileTable.onRemove = { [weak self] in self?.removeSelectedFiles() }
         buildQueueMenu()
         queueScroll.documentView = fileTable
         NSLayoutConstraint.activate([
             empty.centerXAnchor.constraint(equalTo: queueSurface.centerXAnchor),
+            empty.widthAnchor.constraint(lessThanOrEqualTo: queueSurface.widthAnchor, constant: -16),
             empty.centerYAnchor.constraint(equalTo: queueSurface.centerYAnchor),
             queueScroll.leadingAnchor.constraint(equalTo: queueSurface.leadingAnchor, constant: 1),
             queueScroll.trailingAnchor.constraint(equalTo: queueSurface.trailingAnchor, constant: -1),
@@ -169,7 +170,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
 
     func buildFormatsCard() -> NSView {
         let card = RoundedCard()
-        card.contents.addArrangedSubview(uiLabel("2. Choose formats", size: 15, weight: .semibold))
+        card.contents.addArrangedSubview(uiLabel(L("2. Choose formats"), size: 15, weight: .semibold))
         formats.orientation = .vertical; formats.alignment = .leading; formats.spacing = 12
         formatsScroll.hasVerticalScroller = true
         formatsScroll.autohidesScrollers = true
@@ -192,7 +193,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         formatHint.font = .systemFont(ofSize: 16, weight: .medium)
         formatEmpty = NSStackView(views: [uiSymbol("slider.horizontal.3", size: 28),
                                         formatHint,
-                                        uiLabel("Compatible formats appear for each type of file.", size: 13, color: .secondaryLabelColor)])
+                                        uiLabel(L("Compatible formats appear for each type of file."), size: 13, color: .secondaryLabelColor)])
         formatEmpty.orientation = .vertical; formatEmpty.spacing = 10
         let holder = NSView()
         holder.translatesAutoresizingMaskIntoConstraints = false
@@ -207,9 +208,9 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
             formatEmpty.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
             formatEmpty.widthAnchor.constraint(lessThanOrEqualTo: holder.widthAnchor, constant: -10)
         ])
-        crs.placeholderString = "e.g. EPSG:4326"
-        crs.toolTip = "Applies to selected geospatial files with no coordinate reference system. Leave blank when the source has one. Use a known CRS; never guess."
-        crs.setAccessibilityLabel("Optional input CRS for geospatial files missing one")
+        crs.placeholderString = L("e.g. EPSG:4326")
+        crs.toolTip = L("Applies to selected geospatial files with no coordinate reference system. Leave blank when the source has one. Use a known CRS; never guess.")
+        crs.setAccessibilityLabel(L("Optional input CRS for geospatial files missing one"))
         crs.isHidden = true; crsLabel.isHidden = true
         card.contents.addArrangedSubview(crsLabel)
         crsLabel.widthAnchor.constraint(equalTo: card.contents.widthAnchor).isActive = true
@@ -222,14 +223,14 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
 
     func buildDestinationCard() -> NSView {
         let card = RoundedCard()
-        location.addItems(withTitles: ["Beside source files", "Saved destination", "Choose destination…"])
+        location.addItems(withTitles: [L("Beside source files"), L("Saved destination"), L("Choose destination…")])
         location.target = self; location.action = #selector(locationChanged)
-        location.setAccessibilityLabel("Output location")
+        location.setAccessibilityLabel(L("Output location"))
         location.widthAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
         location.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         styleButton(destination, symbol: "folder", action: #selector(pickDestination))
         styleButton(saveDefault, symbol: "pin", action: #selector(saveDefaultFolder))
-        let row = NSStackView(views: [uiSymbol("folder", size: 18), uiLabel("3. Save to", size: 14, weight: .semibold), location, NSView(), destination, saveDefault])
+        let row = NSStackView(views: [uiSymbol("folder", size: 18), uiLabel(L("3. Save to"), size: 14, weight: .semibold), location, NSView(), destination, saveDefault])
         row.spacing = 10
         card.contents.addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: card.contents.widthAnchor).isActive = true
@@ -243,37 +244,41 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
 
     func buildOptionsCard() -> NSView {
         let card = RoundedCard()
-        optionsDisclosure.title = "Batch options"
+        optionsDisclosure.title = L("Batch options")
         optionsDisclosure.setButtonType(.pushOnPushOff)
         optionsDisclosure.isBordered = false
         optionsDisclosure.font = .systemFont(ofSize: 13, weight: .medium)
-        optionsDisclosure.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+        optionsDisclosure.image = NSImage(systemSymbolName: "chevron.forward", accessibilityDescription: nil)
         optionsDisclosure.imagePosition = .imageLeading
         optionsDisclosure.target = self; optionsDisclosure.action = #selector(toggleOptions)
-        optionsDisclosure.setAccessibilityLabel("Show conversion options")
-        let heading = NSStackView(views: [optionsDisclosure, NSView(), uiLabel("Originals are always kept", size: 12)])
+        optionsDisclosure.setAccessibilityLabel(L("Show conversion options"))
+        let heading = NSStackView(views: [optionsDisclosure, NSView(), uiLabel(L("Originals are always kept"), size: 13)])
         heading.spacing = 8
         card.contents.addArrangedSubview(heading)
         heading.widthAnchor.constraint(equalTo: card.contents.widthAnchor).isActive = true
         optionsBody.orientation = .vertical; optionsBody.alignment = .leading; optionsBody.spacing = 10
         optionsBody.isHidden = true
-        optionsBody.addArrangedSubview(uiLabel("These options apply to this conversion batch. Folder rules use their own settings.", size: 13, color: .secondaryLabelColor))
-        skipSame.toolTip = "Matching files are recorded as skipped and remain in their original folder."
+        let scopeNote = uiLabel(L("These options apply to this conversion batch. Folder rules use their own settings."), size: 13, color: .secondaryLabelColor)
+        optionsBody.addArrangedSubview(scopeNote)
+        scopeNote.widthAnchor.constraint(equalTo: optionsBody.widthAnchor).isActive = true
+        skipSame.toolTip = L("Matching files are recorded as skipped and remain in their original folder.")
         skipSame.state = preferences.bool(forKey: "skipSame") ? .on : .off
         skipSame.target = self; skipSame.action = #selector(skipOptionChanged)
         saveReports.state = preferences.bool(forKey: "omitConversionReports") ? .off : .on
-        saveReports.toolTip = "Reports include local paths, errors and format notes. Turn off to keep results in the queue only."
+        saveReports.toolTip = L("Reports include local paths, errors and format notes. Turn off to keep results in the queue only.")
         openAfter.state = preferences.bool(forKey: "openAfter") ? .on : .off
-        jobs.addItems(withTitles: ["1 file at a time", "2 files at a time", "3 files at a time", "4 files at a time"])
+        jobs.addItems(withTitles: [L("1 file at a time"), L("2 files at a time"), L("3 files at a time"), L("4 files at a time")])
         jobs.selectItem(at: max(0, min(3, preferences.integer(forKey: "jobs") == 0 ? 1 : preferences.integer(forKey: "jobs") - 1)))
-        jobs.toolTip = "Two jobs suit most batches; use one for large media or GIS files."
-        jobs.setAccessibilityLabel("Batch concurrency")
+        jobs.toolTip = L("Two jobs suit most batches; use one for large media or GIS files.")
+        jobs.setAccessibilityLabel(L("Batch concurrency"))
         optionsBody.addArrangedSubview(skipSame)
         optionsBody.addArrangedSubview(openAfter)
         optionsBody.addArrangedSubview(saveReports)
-        let concurrency = NSStackView(views: [uiLabel("Convert", size: 13, color: .secondaryLabelColor), jobs]); concurrency.spacing = 10
+        let concurrency = NSStackView(views: [uiLabel(L("Convert"), size: 13, color: .secondaryLabelColor), jobs]); concurrency.spacing = 10
         optionsBody.addArrangedSubview(concurrency)
-        optionsBody.addArrangedSubview(uiLabel("Convert two files at a time for most batches. Choose one for large videos or maps to use less memory.", size: 13))
+        let concurrencyNote = uiLabel(L("Convert two files at a time for most batches. Choose one for large videos or maps to use less memory."), size: 13)
+        optionsBody.addArrangedSubview(concurrencyNote)
+        concurrencyNote.widthAnchor.constraint(equalTo: optionsBody.widthAnchor).isActive = true
         card.contents.addArrangedSubview(optionsBody)
         optionsBody.widthAnchor.constraint(equalTo: card.contents.widthAnchor).isActive = true
         return card
@@ -297,7 +302,8 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         start.keyEquivalent = "\r"
         start.widthAnchor.constraint(greaterThanOrEqualToConstant: 155).isActive = true
         start.heightAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
-        reportButton.title = "Report"
+        reportButton.title = L("Report")
+        reportButton.setAccessibilityLabel(reportButton.title)
         let row = NSStackView(views: [statusIcon, status])
         row.spacing = 10
         contents.addArrangedSubview(row)
@@ -306,10 +312,10 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         destinationSummary.font = .systemFont(ofSize: 13)
         destinationSummary.lineBreakMode = .byTruncatingMiddle
         destinationSummary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        destinationSummary.setAccessibilityLabel("Current conversion save location")
+        destinationSummary.setAccessibilityLabel(L("Current conversion save location"))
         reviewDestination.bezelStyle = .rounded; reviewDestination.font = .systemFont(ofSize: 13)
         reviewDestination.target = self; reviewDestination.action = #selector(reviewSaveLocation)
-        reviewDestination.toolTip = "Review or change the destination in step 3"
+        reviewDestination.toolTip = L("Review or change the destination in step 3")
         let saveRow = NSStackView(views: [destinationSummary, NSView(), reviewDestination]); saveRow.spacing = 10
         contents.addArrangedSubview(saveRow); saveRow.widthAnchor.constraint(equalTo: contents.widthAnchor).isActive = true
         let actions = NSStackView(views: [NSView(), reportButton, reveal, retryButton, cancel, start])
@@ -377,7 +383,10 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         statusIcon.contentTintColor = phase == .attention ? .systemOrange : (phase == .complete ? .systemGreen : .secondaryLabelColor)
         let count = readyCount
         start.isEnabled = canConvert
-        start.title = phase == .converting ? "Converting…" : (count > 0 ? "Convert \(count) \(count == 1 ? "File" : "Files")" : "Convert")
+        start.title = phase == .converting ? L("Converting…") : (count > 0
+            ? (count == 1 ? L("Convert %ld File", count) : L("Convert %ld Files", count))
+            : L("Convert"))
+        start.setAccessibilityLabel(start.title)
         cancel.isHidden = !busy
         start.isHidden = phase == .converting
         progress.isHidden = !busy
@@ -399,7 +408,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         fileTable.reloadData()
         formatPlaceholder.isHidden = !selectors.isEmpty
         formatsScroll.isHidden = selectors.isEmpty
-        formatHint.stringValue = phase == .inspecting ? "Recognising formats…" : (files.isEmpty ? "Choose files first" : "No compatible formats")
+        formatHint.stringValue = phase == .inspecting ? L("Recognising formats…") : (files.isEmpty ? L("Choose files first") : L("No compatible formats"))
         refreshPresentation()
     }
 
@@ -421,18 +430,18 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         let detail: String
         let color: NSColor
         if let outcome = outcomes[path], !showingPlan || outcome.failed {
-            detail = outcome.failed ? "Failed · right-click for error details" : outcome.text
+            detail = outcome.failed ? L("Failed · right-click for error details") : outcome.text
             color = outcome.failed ? .labelColor : .secondaryLabelColor
         } else if willSkip(item) {
-            detail = "Will skip · already \(format)"
+            detail = L("Will skip · already %@", format)
             color = .secondaryLabelColor
         } else if item["error"] is String {
-            detail = "Unsupported · right-click for error details"; color = .labelColor
+            detail = L("Unsupported · right-click for error details"); color = .labelColor
         } else {
             let category = item["category"] as? String ?? ""
             let target = (selectors[category]?.selectedItem?.representedObject as? String)?.uppercased()
             let conversion = target.map { format + " → " + $0 } ?? format
-            detail = format.isEmpty ? (phase == .attention ? "Not inspected · see status below" : "Detecting file type…") : "\(conversion) · \(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)"
+            detail = format.isEmpty ? (phase == .attention ? L("Not inspected · see status below") : L("Detecting file type…")) : "\(conversion) · \(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)"
             color = .secondaryLabelColor
         }
         if fileIcons[path] == nil { fileIcons[path] = NSWorkspace.shared.icon(forFile: path) }
@@ -449,7 +458,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         guard !busy else { return }
         let combined = uniquePaths(files + added)
         guard combined.count <= 1000 else {
-            status.stringValue = "Select at most 1,000 files per batch."
+            status.stringValue = L("Select at most 1,000 files per batch.")
             phase = .attention; refreshPresentation(); return
         }
         if !combined.isEmpty { loadFiles(combined) }
@@ -475,7 +484,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         reportURLs = []; publishedURLs = []; resultsHere = false
         reveal.isHidden = true; reportButton.isHidden = true
         crs.stringValue = ""; crs.isHidden = true; crsLabel.isHidden = true
-        status.stringValue = "Drop files or add them to get started."
+        status.stringValue = L("Drop files or add them to get started.")
         summary.stringValue = ""
         start.isEnabled = false
         phase = .empty
@@ -485,8 +494,8 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
     @objc func toggleOptions() {
         InterfaceMotion.layout(window.contentView!) {
             optionsBody.isHidden = optionsDisclosure.state != .on
-            optionsDisclosure.image = NSImage(systemSymbolName: optionsBody.isHidden ? "chevron.right" : "chevron.down", accessibilityDescription: nil)
-            optionsDisclosure.setAccessibilityLabel(optionsBody.isHidden ? "Show conversion options" : "Hide conversion options")
+            optionsDisclosure.image = NSImage(systemSymbolName: optionsBody.isHidden ? "chevron.forward" : "chevron.down", accessibilityDescription: nil)
+            optionsDisclosure.setAccessibilityLabel(optionsBody.isHidden ? L("Show conversion options") : L("Hide conversion options"))
         }
         guard let scroll = bodyScroll, let document = scroll.documentView else { return }
         let visible = scroll.documentVisibleRect
@@ -513,16 +522,18 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         let skipped = skipSame.state == .on ? infos.filter(willSkip).count : 0
         readyCount = infos.count - failed - skipped
         if let rejectedPreset {
-            status.stringValue = "\(rejectedPreset.uppercased()) does not suit every selected file. Choose a format for each group."
+            status.stringValue = L("%@ does not suit every selected file. Choose a format for each group.", rejectedPreset.uppercased())
         } else if readyCount == 0 && skipped > 0 {
-            status.stringValue = "All supported files match. Change format or turn off Skip in Batch options." + (failed > 0 ? " \(failed) unsupported." : "")
+            status.stringValue = L("All supported files match. Change format or turn off Skip in Batch options.") + (failed > 0 ? L(" %ld unsupported.", failed) : "")
         } else if skipped > 0 || failed > 0 {
-            var parts = ["\(readyCount) ready"]
-            if skipped > 0 { parts.append("\(skipped) will be skipped") }
-            if failed > 0 { parts.append("\(failed) unsupported") }
+            var parts = [L("%ld ready", readyCount)]
+            if skipped > 0 { parts.append(L("%ld will be skipped", skipped)) }
+            if failed > 0 { parts.append(L("%ld unsupported", failed)) }
             status.stringValue = parts.joined(separator: " · ")
         } else {
-            status.stringValue = "Ready to convert \(readyCount) \(readyCount == 1 ? "file" : "files")."
+            status.stringValue = readyCount == 1
+                ? L("Ready to convert %ld file.", readyCount)
+                : L("Ready to convert %ld files.", readyCount)
         }
         phase = readyCount == 0 || failed > 0 || rejectedPreset != nil ? .attention : .ready
     }
@@ -612,7 +623,7 @@ final class FileDropView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         registerForDraggedTypes([.fileURL])
-        setAccessibilityLabel("Drop files to add them to the conversion queue")
+        setAccessibilityLabel(L("Drop files to add them to the conversion queue"))
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     override func draw(_ dirtyRect: NSRect) {

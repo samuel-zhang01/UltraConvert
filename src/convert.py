@@ -6,6 +6,7 @@ import base64
 import concurrent.futures
 import datetime
 import errno
+import functools
 import json
 import math
 import os
@@ -326,6 +327,7 @@ def inspect(path):
                 }
                 geo = (
                     isinstance(data, dict)
+                    and isinstance(data.get("type"), str)
                     and data.get("type") in geotypes
                     and any(
                         k in data for k in ("geometry", "coordinates", "features", "geometries")
@@ -898,6 +900,63 @@ def document_convert(source, fmt, dest, target, stage, execute):
     return notes
 
 
+@functools.cache
+def _exclusive_rename():
+    """Resolve Darwin's no-replace rename lazily for volumes without hard links."""
+    import ctypes
+
+    rename = getattr(ctypes.CDLL(None, use_errno=True), "renamex_np", None)
+    if rename is None:
+        return None
+    rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    return rename
+
+
+def _copy_exclusive(source, final):
+    """Last resort on volumes supporting neither hard links nor exclusive rename."""
+    with source.open("rb") as stream, final.open("xb") as output:
+        try:
+            while chunk := stream.read(1024 * 1024):
+                if CANCEL.is_set():
+                    raise InterruptedError("Conversion cancelled")
+                output.write(chunk)
+            output.flush()
+        except BaseException:
+            # A sync client may already have replaced the incomplete file.
+            # Keep the handle open so its inode cannot be reused during the check.
+            try:
+                if os.path.samestat(os.fstat(output.fileno()), final.lstat()):
+                    final.unlink()
+            except OSError:
+                pass
+            raise
+        if not os.path.samestat(os.fstat(output.fileno()), final.lstat()):
+            raise OSError("Output changed during publication. Check the destination folder.")
+
+
+def _publish_staged(source, final, *, single):
+    # The stage is a child of the destination, so even a directory of companion
+    # files can appear in one operation. Never recursively delete a public name.
+    import ctypes
+
+    rename = _exclusive_rename()
+    if CANCEL.is_set():
+        raise InterruptedError("Conversion cancelled")
+    # RENAME_EXCL from the macOS SDK's sys/stdio.h.
+    if rename is not None and rename(os.fsencode(source), os.fsencode(final), 0x00000004) == 0:
+        return
+    code = ctypes.get_errno() if rename is not None else errno.ENOSYS
+    if code in (errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS, errno.EINVAL, errno.EXDEV):
+        if single:
+            return _copy_exclusive(source, final)
+        raise OSError(
+            code,
+            "This volume cannot safely save companion files here. Choose a destination folder.",
+        )
+    raise OSError(code, os.strerror(code), final)
+
+
 def publish_here(stage, parent, label, target):
     """Publish beside sources with exclusive names; bundle only linked/multipart outputs."""
     entries = list(stage.iterdir())
@@ -905,6 +964,8 @@ def publish_here(stage, parent, label, target):
         raise ValueError("Output is empty or contains unexpected symbolic links")
     single = len(entries) == 1 and entries[0].is_file() and not entries[0].is_symlink()
     for number in range(1, 10001):
+        if CANCEL.is_set():
+            raise InterruptedError("Conversion cancelled")
         suffix = "" if number == 1 else f" ({number})"
         name = (
             f"{entries[0].stem}{suffix}{entries[0].suffix}"
@@ -927,27 +988,9 @@ def publish_here(stage, parent, label, target):
                         errno.ENOSYS,
                     ):
                         raise
-                    # Some external/File Provider volumes cannot hard-link. Exclusive
-                    # creation still prevents overwrites; remove our copy if it fails.
-                    output = final.open("xb")
-                    try:
-                        with output, entries[0].open("rb") as source:
-                            while chunk := source.read(1024 * 1024):
-                                if CANCEL.is_set():
-                                    raise InterruptedError("Conversion cancelled")
-                                output.write(chunk)
-                    except BaseException:
-                        final.unlink()
-                        raise
+                    _publish_staged(entries[0], final, single=True)
             else:
-                # One exclusive directory preserves document media/sidecar references.
-                final.mkdir(mode=0o700)
-                try:
-                    for entry in entries:
-                        entry.rename(final / entry.name)
-                except BaseException:
-                    shutil.rmtree(final)
-                    raise
+                _publish_staged(stage, final, single=False)
             return final
         except FileExistsError:
             continue

@@ -8,6 +8,9 @@ import AppKit
         defer { preferences.removePersistentDomain(forName: domain) }
         var cases = 0
         func expect(_ value: Bool) { precondition(value); cases += 1 }
+        expect(StartupPolicy.fileArguments(["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]).isEmpty)
+        let selection = ["--mode", "here", "--", "-AppleLanguages", "-psn_3"]
+        expect(StartupPolicy.fileArguments(["-psn_12", "-AppleLanguages", "(fr)"] + selection) == selection)
 
         func event(_ eventID: AEEventID = AEEventID(kAEOpenApplication), eventClass: AEEventClass = AEEventClass(kCoreEventClass), launch: OSType? = nil) -> NSAppleEventDescriptor {
             let descriptor = NSAppleEventDescriptor(eventClass: eventClass, eventID: eventID, targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))

@@ -51,13 +51,13 @@ struct BackendPaths {
         let data = try JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any]
         guard let data, data["schema"] as? Int == 1,
               let paths = data["environment_paths"] as? [String: String] else {
-            throw NSError(domain: "UltraConvert", code: 1, userInfo: [NSLocalizedDescriptionKey: "The app's bundled runtime manifest is invalid. Download a complete replacement app."])
+            throw NSError(domain: "UltraConvert", code: 1, userInfo: [NSLocalizedDescriptionKey: L("The app's bundled runtime manifest is invalid. Download a complete replacement app.")])
         }
         func inside(_ key: String) throws -> URL {
             guard !key.hasPrefix("/") else { throw CocoaError(.fileReadInvalidFileName) }
             let url = root.appendingPathComponent(key).resolvingSymlinksInPath().standardizedFileURL
             guard url.path.hasPrefix(root.path + "/"), FileManager.default.fileExists(atPath: url.path) else {
-                throw NSError(domain: "UltraConvert", code: 2, userInfo: [NSLocalizedDescriptionKey: "The app's bundled runtime is incomplete. Download a complete replacement app."])
+                throw NSError(domain: "UltraConvert", code: 2, userInfo: [NSLocalizedDescriptionKey: L("The app's bundled runtime is incomplete. Download a complete replacement app.")])
             }
             return url
         }
@@ -98,7 +98,7 @@ extension ConverterApp {
         if settingsController == nil {
             settingsController = IntegrationSettings(preferences: preferences, login: SystemLoginService(), registerFinder: { [weak self] in
                 guard let self, !self.busy else {
-                    throw NSError(domain: "UltraConvert", code: 6, userInfo: [NSLocalizedDescriptionKey: "Wait for the current batch to finish, then try again."])
+                    throw NSError(domain: "UltraConvert", code: 6, userInfo: [NSLocalizedDescriptionKey: L("Wait for the current batch to finish, then try again.")])
                 }
                 try FinderActions.install(app: Bundle.main.bundleURL, home: FileManager.default.homeDirectoryForCurrentUser, force: true)
                 try FormatServices.register(app: Bundle.main.bundleURL)
@@ -128,11 +128,11 @@ extension ConverterApp {
         do {
             try FinderActions.install(app: Bundle.main.bundleURL, home: FileManager.default.homeDirectoryForCurrentUser, force: true)
             try FormatServices.register(app: Bundle.main.bundleURL)
-            status.stringValue = "Finder actions installed. Enable them in Finder Settings."
+            status.stringValue = L("Finder actions installed. Enable them in Finder Settings.")
             openFinderSettings()
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Finder actions could not be installed"
+            alert.messageText = L("Finder actions could not be installed")
             alert.informativeText = error.localizedDescription
             alert.beginSheetModal(for: window)
         }
@@ -156,7 +156,7 @@ enum FinderActions {
         let resources = app.appendingPathComponent("Contents/Resources")
         let templates = resources.appendingPathComponent("FinderActions")
         guard fm.fileExists(atPath: templates.path) else {
-            throw NSError(domain: "UltraConvert", code: 5, userInfo: [NSLocalizedDescriptionKey: "This app does not contain Finder setup templates. For a source installation, re-run install.py; for a standalone app, download a complete replacement."])
+            throw NSError(domain: "UltraConvert", code: 5, userInfo: [NSLocalizedDescriptionKey: L("This app does not contain Finder setup templates. For a source installation, re-run install.py; for a standalone app, download a complete replacement.")])
         }
         let services = home.appendingPathComponent("Library/Services")
         let support = home.appendingPathComponent("Library/Application Support/UltraConvert")
@@ -169,7 +169,7 @@ enum FinderActions {
             guard let data = try? Data(contentsOf: ownership),
                   let owner = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   owner["owner"] as? String == "UltraConvert" else {
-                throw NSError(domain: "UltraConvert", code: 4, userInfo: [NSLocalizedDescriptionKey: "The existing UltraConvert support folder is not marked as owned and was left in place."])
+                throw NSError(domain: "UltraConvert", code: 4, userInfo: [NSLocalizedDescriptionKey: L("The existing UltraConvert support folder is not marked as owned and was left in place.")])
             }
         } else {
             try fm.createDirectory(at: support, withIntermediateDirectories: true)
@@ -187,7 +187,7 @@ enum FinderActions {
                           let data = try? Data(contentsOf: marker),
                           let owner = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                           owner["owner"] as? String == "UltraConvert" else {
-                        throw NSError(domain: "UltraConvert", code: 3, userInfo: [NSLocalizedDescriptionKey: "An existing Finder action is not owned by UltraConvert and was left in place: \(target.path)"])
+                        throw NSError(domain: "UltraConvert", code: 3, userInfo: [NSLocalizedDescriptionKey: L("An existing Finder action is not owned by UltraConvert and was left in place: %@", target.path)])
                     }
                     if !force, owner["app"] as? String == app.path,
                        ["Contents/Info.plist", "Contents/document.wflow", "Contents/Resources/workflowCustomImage.png"].allSatisfy({ fm.fileExists(atPath: target.appendingPathComponent($0).path) }) { continue }
@@ -244,10 +244,10 @@ enum LoginState {
     var requested: Bool { self == .enabled || self == .needsApproval }
     var message: String {
         switch self {
-        case .disabled: return "Launch at login is off. Finder conversion works without it."
-        case .enabled: return "UltraConvert will open when you log in."
-        case .needsApproval: return "Allow UltraConvert in macOS Login Items to finish enabling this option."
-        case .unavailable: return "Launch at login is off. Enable it to ask macOS to register this app."
+        case .disabled: return L("Launch at login is off. Finder conversion works without it.")
+        case .enabled: return L("UltraConvert will open when you log in.")
+        case .needsApproval: return L("Allow UltraConvert in macOS Login Items to finish enabling this option.")
+        case .unavailable: return L("Launch at login is off. Enable it to ask macOS to register this app.")
         }
     }
 }

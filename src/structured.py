@@ -49,9 +49,19 @@ def yaml_mapping(loader, node):
 StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, yaml_mapping)
 
 
+class UniquePlistDictionary(dict):
+    def __setitem__(self, key, value):
+        if key in self:
+            raise ValueError(f"Duplicate configuration key: {key!r}")
+        super().__setitem__(key, value)
+
+
 def load(path, fmt):
     raw = bounded_read(path, MAX_CONFIG_BYTES)
     if fmt == "plist":
+        # Check both binary and XML dictionaries before plistlib can silently
+        # replace a value. Parse to ordinary containers for the YAML/TOML writers.
+        plistlib.loads(raw, dict_type=UniquePlistDictionary)
         return plistlib.loads(raw)
     text = raw.decode("utf-8-sig")
     if fmt == "json":

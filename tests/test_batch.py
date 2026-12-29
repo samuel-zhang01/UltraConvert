@@ -195,11 +195,25 @@ class BatchTests(unittest.TestCase):
             {"first", "yaml"},
         )
 
-    def test_no_hardlink_volume_uses_exclusive_copy(self):
+    def test_json_schema_type_array_is_not_a_geojson_type(self):
+        source = self.sources[0]
+        data = {"type": ["string", "null"], "properties": {"type": "string"}}
+        source.write_text(json.dumps(data))
+        info = convert.inspect(source)
+        self.assertIsNone(info["error"])
+        self.assertEqual(info["category"], "config")
+        result = convert.convert_one(info, "yaml", source.parent, 0, here=True)
+        self.assertTrue(result["success"], result["error"])
+        self.assertEqual(convert.structured.load(Path(result["output"]), "yaml"), data)
+
+    def test_no_hardlink_volume_uses_exclusive_rename(self):
         source = self.sources[0]
         occupied = source.with_suffix(".yaml")
         occupied.write_bytes(b"existing")
-        with patch.object(convert.os, "link", side_effect=OSError(errno.EOPNOTSUPP, "unsupported")):
+        with (
+            patch.object(convert.os, "link", side_effect=OSError(errno.EOPNOTSUPP, "unsupported")),
+            patch.object(convert, "_copy_exclusive", side_effect=AssertionError("unexpected copy")),
+        ):
             result = convert.convert_one(
                 convert.inspect(source), "yaml", source.parent, 0, here=True
             )
@@ -214,14 +228,93 @@ class BatchTests(unittest.TestCase):
         (stage / "audio.mp3").write_bytes(b"new audio")
         occupied = self.work / "audio.mp3"
         occupied.write_bytes(b"original audio")
+        partial = self.work / "audio (2).mp3"
         with (
             patch.object(convert.os, "link", side_effect=OSError(errno.EOPNOTSUPP, "unsupported")),
-            patch.object(convert.CANCEL, "is_set", return_value=True),
+            patch.object(convert, "_exclusive_rename", return_value=None),
+            patch.object(convert.CANCEL, "is_set", side_effect=partial.exists),
         ):
             with self.assertRaises(InterruptedError):
                 convert.publish_here(stage, self.work, "audio", "mp3")
         self.assertEqual(occupied.read_bytes(), b"original audio")
-        self.assertFalse((self.work / "audio (2).mp3").exists())
+        self.assertFalse(partial.exists())
+
+    def test_exclusive_copy_when_both_links_and_exclusive_rename_are_unavailable(self):
+        stage = self.work / "stage"
+        stage.mkdir()
+        (stage / "audio.mp3").write_bytes(b"new audio")
+        occupied = self.work / "audio.mp3"
+        occupied.write_bytes(b"original audio")
+        with (
+            patch.object(convert.os, "link", side_effect=OSError(errno.EOPNOTSUPP, "unsupported")),
+            patch.object(convert, "_exclusive_rename", return_value=None),
+        ):
+            result = convert.publish_here(stage, self.work, "audio", "mp3")
+        self.assertEqual(occupied.read_bytes(), b"original audio")
+        self.assertEqual(result, self.work / "audio (2).mp3")
+        self.assertEqual(result.read_bytes(), b"new audio")
+
+    def test_interrupted_copy_preserves_replacement(self):
+        source = self.sources[0]
+        final = self.work / "result.json"
+
+        def replaced():
+            final.rename(self.work / "moved")
+            final.write_text("another file")
+            return True
+
+        with (
+            patch.object(convert.CANCEL, "is_set", side_effect=replaced),
+            self.assertRaises(InterruptedError),
+        ):
+            convert._copy_exclusive(source, final)
+        self.assertEqual(final.read_text(), "another file")
+
+    def test_copy_replaced_during_write_is_not_reported_as_successful(self):
+        final = self.work / "result.json"
+
+        def replaced():
+            final.rename(self.work / "moved")
+            final.write_text("another file")
+            return False
+
+        with (
+            patch.object(convert.CANCEL, "is_set", side_effect=replaced),
+            self.assertRaisesRegex(OSError, "Output changed"),
+        ):
+            convert._copy_exclusive(self.sources[0], final)
+        self.assertEqual(final.read_text(), "another file")
+
+    def test_companions_are_published_together_preserving_empty_folder_and_link(self):
+        stage = self.work / ".working-test"
+        stage.mkdir()
+        (stage / "note.html").write_text("document")
+        (stage / "media").mkdir()
+        (stage / "media/image.png").write_bytes(b"media")
+        original_inode = stage.stat().st_ino
+        occupied = self.work / "note-html"
+        occupied.mkdir()
+        link = self.work / "note-html (2)"
+        link.symlink_to(self.work / "absent")
+        result = convert.publish_here(stage, self.work, "note", "html")
+        self.assertEqual(result, self.work / "note-html (3)")
+        self.assertEqual(result.stat().st_ino, original_inode)
+        self.assertFalse(list(occupied.iterdir()))
+        self.assertTrue(link.is_symlink())
+        self.assertEqual((result / "media/image.png").read_bytes(), b"media")
+
+    def test_unsupported_multipart_rename_leaves_no_partial_folder(self):
+        stage = self.work / ".working-test"
+        stage.mkdir()
+        (stage / "map.shp").write_text("geometry")
+        (stage / "map.dbf").write_text("data")
+        with (
+            patch.object(convert, "_exclusive_rename", return_value=None),
+            self.assertRaisesRegex(OSError, "Choose a destination"),
+        ):
+            convert.publish_here(stage, self.work, "map", "shp")
+        self.assertFalse((self.work / "map-shp").exists())
+        self.assertEqual(len(list(stage.iterdir())), 2)
 
     def test_html_companion_images_use_one_folder_and_keep_relative_links(self):
         source = self.work / "note.md"

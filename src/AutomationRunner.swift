@@ -5,8 +5,8 @@ final class AutomationCancellation: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
     private var task: Process?
-    func check() throws { lock.lock(); defer { lock.unlock() }; if cancelled { throw AutomationIssue("Cancelled. The original was kept.") } }
-    func attach(_ process: Process) throws { lock.lock(); defer { lock.unlock() }; if cancelled { throw AutomationIssue("Cancelled. The original was kept.") }; task = process }
+    func check() throws { lock.lock(); defer { lock.unlock() }; if cancelled { throw AutomationIssue(L("Cancelled. The original was kept.")) } }
+    func attach(_ process: Process) throws { lock.lock(); defer { lock.unlock() }; if cancelled { throw AutomationIssue(L("Cancelled. The original was kept.")) }; task = process }
     func detach() { lock.lock(); task = nil; lock.unlock() }
     func cancel() { lock.lock(); cancelled = true; let running = task; lock.unlock(); if running?.isRunning == true { running?.terminate() } }
 }
@@ -47,24 +47,27 @@ final class NativeAutomationEngine: AutomationEngine {
             let events = text.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             let diagnostic = (events.last?["results"] as? [[String: Any]])?.first?["error"] as? String
             let error = diagnostic ?? errorCapture.text()
-            throw AutomationIssue(error.isEmpty ? "Conversion failed. The original was kept." : String(error.suffix(2000)))
+            throw AutomationIssue(error.isEmpty ? L("Conversion failed. The original was kept.") : String(error.suffix(2000)))
         }
         return String(data: data, encoding: .utf8) ?? ""
     }
     func inspect(_ url: URL, cancellation: AutomationCancellation) throws -> RecognizedFile {
         let output = try call(["--inspect", "--", url.path], cancellation: cancellation)
-        guard let object = try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any], let files = object["files"] as? [[String: Any]], let file = files.first else { throw AutomationIssue("The conversion engine returned an invalid inspection.") }
+        guard let object = try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any], let files = object["files"] as? [[String: Any]], let file = files.first else { throw AutomationIssue(L("The conversion engine returned an invalid inspection.")) }
         if let error = file["error"] as? String { throw AutomationIssue(error) }
-        guard let format = file["format"] as? String, let category = file["category"] as? String, let targets = file["targets"] as? [String] else { throw AutomationIssue("Could not recognise this file.") }
+        guard let format = file["format"] as? String, let category = file["category"] as? String, let targets = file["targets"] as? [String] else { throw AutomationIssue(L("Could not recognise this file.")) }
         return .init(url: url, format: format, category: category, targets: targets)
     }
     func convert(_ file: RecognizedFile, to format: String, staging: URL, cancellation: AutomationCancellation) throws -> URL {
-        guard file.targets.contains(format) else { throw AutomationIssue("Cannot convert \(file.category) to \(format.uppercased()). The original was kept.") }
+        guard file.targets.contains(format) else {
+            let category = FormatCatalog.groups.first { $0.id == file.category }?.title ?? file.category
+            throw AutomationIssue(L("Cannot convert %@ to %@. The original was kept.", category, format.uppercased()))
+        }
         let text = try call(["--to", format, "--jobs", "1", "--output", staging.path, "--", file.url.path], cancellation: cancellation)
         let events = text.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-        guard let event = events.last(where: { $0["event"] as? String == "complete" }), event["success"] as? Int == 1, let results = event["results"] as? [[String: Any]], let path = results.first?["output"] as? String else { throw AutomationIssue("The conversion engine did not produce a successful result.") }
+        guard let event = events.last(where: { $0["event"] as? String == "complete" }), event["success"] as? Int == 1, let results = event["results"] as? [[String: Any]], let path = results.first?["output"] as? String else { throw AutomationIssue(L("The conversion engine did not produce a successful result.")) }
         let folder = URL(fileURLWithPath: path).standardizedFileURL
-        guard RulePaths.contains(root: staging.path, path: folder.path) else { throw AutomationIssue("The conversion engine returned an output outside its staging folder.") }
+        guard RulePaths.contains(root: staging.path, path: folder.path) else { throw AutomationIssue(L("The conversion engine returned an output outside its staging folder.")) }
         let children = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         // Companion resources remain in a bundle. A single regular output is
         // published directly, matching manual Convert Here behaviour.
@@ -85,30 +88,38 @@ final class AutomationPipeline {
         self.engine = engine; self.scratch = scratch; self.trash = trash
     }
     func preview(_ url: URL, rule: WatchRule, cancellation: AutomationCancellation) throws -> String {
+        try previewPlan(url, rule: rule, cancellation: cancellation).details
+    }
+    // A nil summary means the file does not match. Never interpret localized text or paths as control flow.
+    func previewPlan(_ url: URL, rule: WatchRule, cancellation: AutomationCancellation) throws -> (details: String, matchSummary: String?) {
         try cancellation.check()
-        guard RulePaths.contains(root: rule.inputFolder, path: url.path) else { throw AutomationIssue("Choose a test file inside this rule’s inbox.") }
-        guard rule.recursive || RulePaths.canonical(url.deletingLastPathComponent().path) == RulePaths.canonical(rule.inputFolder) else { throw AutomationIssue("This file is in a subfolder. Turn on Include subfolders in Arrival Options, or preview a file directly in the inbox.") }
-        guard RulePaths.eligible(url) else { throw AutomationIssue("Hidden, temporary and linked files are skipped by folder watching. Choose an ordinary inbox file to preview.") }
+        guard RulePaths.contains(root: rule.inputFolder, path: url.path) else { throw AutomationIssue(L("Choose a test file inside this rule’s inbox.")) }
+        guard rule.recursive || RulePaths.canonical(url.deletingLastPathComponent().path) == RulePaths.canonical(rule.inputFolder) else { throw AutomationIssue(L("This file is in a subfolder. Turn on Include subfolders in Arrival Options, or preview a file directly in the inbox.")) }
+        guard RulePaths.eligible(url) else { throw AutomationIssue(L("Hidden, temporary and linked files are skipped by folder watching. Choose an ordinary inbox file to preview.")) }
         var ancestor = url.deletingLastPathComponent()
         for _ in 0..<128 {
             let properties = try ancestor.resourceValues(forKeys: [.isPackageKey, .isSymbolicLinkKey])
-            guard properties.isSymbolicLink != true else { throw AutomationIssue("Files inside linked folders are skipped by watching. Choose an ordinary inbox file.") }
+            guard properties.isSymbolicLink != true else { throw AutomationIssue(L("Files inside linked folders are skipped by watching. Choose an ordinary inbox file.")) }
             if RulePaths.canonical(ancestor.path) == RulePaths.canonical(rule.inputFolder) { break }
-            guard !ancestor.lastPathComponent.hasPrefix("."), properties.isPackage != true else { throw AutomationIssue("Files inside hidden folders or packages are skipped by watching. Choose an ordinary inbox file.") }
+            guard !ancestor.lastPathComponent.hasPrefix("."), properties.isPackage != true else { throw AutomationIssue(L("Files inside hidden folders or packages are skipped by watching. Choose an ordinary inbox file.")) }
             let parent = ancestor.deletingLastPathComponent(); if parent == ancestor { break }; ancestor = parent
         }
         let stamp = try FileStamp.read(url)
         let file = try engine.inspect(url, cancellation: cancellation)
         try cancellation.check()
-        guard try FileStamp.read(url) == stamp else { throw AutomationIssue("The test file changed during recognition. Test it again. No files changed.") }
+        guard try FileStamp.read(url) == stamp else { throw AutomationIssue(L("The test file changed during recognition. Test it again. No files changed.")) }
         let category = FormatCatalog.groups.first { $0.id == file.category }?.title ?? file.category
-        guard rule.matches(file) else { return "No match for this rule.\nDetected: \(file.format.uppercased()) (\(category))\nSource: \(url.path)\nNo files changed." }
+        let detected = L("Detected: %@ (%@)", file.format.uppercased(), category)
+        let source = L("Source: %@", url.path)
+        guard rule.matches(file) else {
+            return ([L("No match for this rule."), detected, source, L("No files changed.")].joined(separator: "\n"), nil)
+        }
         try validateOriginalActions(file, rule: rule)
         var name = url.deletingPathExtension().lastPathComponent, format = file.format
         var targets = Set(file.targets)
         for step in rule.steps {
             if step.kind == .convert {
-                guard targets.contains(step.value) else { throw AutomationIssue("This file cannot convert from \(format.uppercased()) to \(step.value.uppercased()). No files changed.") }
+                guard targets.contains(step.value) else { throw AutomationIssue(L("This file cannot convert from %@ to %@. No files changed.", format.uppercased(), step.value.uppercased())) }
                 format = step.value
                 targets = FormatCatalog.targets(after: format, hasAudio: !targets.isDisjoint(with: FormatCatalog.audioFormats))
             }
@@ -116,30 +127,28 @@ final class AutomationPipeline {
         }
         let original: String
         switch rule.originalPolicy {
-        case .keep: original = "Keep the original in its inbox."
-        case .archive: original = "Move the original to archive: \(rule.archiveFolder)"
-        case .trash: original = "Send the original to Trash (recoverable in Finder)."
+        case .keep: original = L("Keep the original in its inbox.")
+        case .archive: original = L("Move the original to archive: %@", rule.archiveFolder)
+        case .trash: original = L("Send the original to Trash (recoverable in Finder).")
         }
-        return """
-        Matches rule: \(rule.name)
-        Detected: \(file.format.uppercased()) (\(category))
-        Source: \(url.path)
-        Planned output: \(name).\(FormatCatalog.outputExtension(format))
-        Save in: \(rule.destination)
-        After success: \(original)
+        let planned = L("Planned output: %@.%@", name, FormatCatalog.outputExtension(format))
+        let lines = [
+            L("Matches rule: %@", rule.name), detected, source, planned,
+            L("Save in: %@", rule.destination), L("After success: %@", original), "",
+            L("Existing names get a numbered suffix. Companion files may use one folder."),
+            L("This preview recognises the file and checks the plan; it does not run a conversion."),
+            L("No files changed.")
+        ]
+        return (lines.joined(separator: "\n"), detected + "\n" + planned)
 
-        Existing names get a numbered suffix. Companion files may use one folder.
-        This preview recognises the file and checks the plan; it does not run a conversion.
-        No files changed.
-        """
     }
     func run(_ url: URL, rule: WatchRule, roots: [String], cancellation: AutomationCancellation, recognized: (RecognizedFile, FileStamp)? = nil) throws -> AutomationResult {
         try cancellation.check(); try rule.validate(roots: roots)
         let originalStamp = try FileStamp.read(url)
-        guard RulePaths.contains(root: rule.inputFolder, path: url.path) else { throw AutomationIssue("The file is outside this rule's input folder.") }
-        if let recognized { guard recognized.1 == originalStamp, recognized.0.url == url else { throw AutomationIssue("The original changed after recognition. It was kept.") } }
+        guard RulePaths.contains(root: rule.inputFolder, path: url.path) else { throw AutomationIssue(L("The file is outside this rule's input folder.")) }
+        if let recognized { guard recognized.1 == originalStamp, recognized.0.url == url else { throw AutomationIssue(L("The original changed after recognition. It was kept.")) } }
         let original = try recognized?.0 ?? engine.inspect(url, cancellation: cancellation)
-        guard rule.matches(original) else { return .init(message: "No matching conditions", output: nil) }
+        guard rule.matches(original) else { return .init(message: L("No matching conditions"), output: nil) }
         try validateOriginalActions(original, rule: rule)
         let digest = rule.originalPolicy == .keep ? nil : try RulePaths.digest(url)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
@@ -153,7 +162,7 @@ final class AutomationPipeline {
             case .rename: name = try RuleNaming.render(step.value, name: name, format: format)
             case .convert:
                 if payload != url {
-                    guard (try? FileStamp.read(payload)) != nil else { throw AutomationIssue("A companion-file bundle cannot feed another conversion block. Keep one conversion block for this file.") }
+                    guard (try? FileStamp.read(payload)) != nil else { throw AutomationIssue(L("A companion-file bundle cannot feed another conversion block. Keep one conversion block for this file.")) }
                     current = try engine.inspect(payload, cancellation: cancellation)
                 }
                 payload = try engine.convert(current, to: step.value, staging: stage.appendingPathComponent("step-\(index)"), cancellation: cancellation)
@@ -162,24 +171,25 @@ final class AutomationPipeline {
         }
         _ = try RuleNaming.render(name, name: name, format: format)
         try cancellation.check()
-        guard try FileStamp.read(url) == originalStamp else { throw AutomationIssue("The original changed during conversion. No result was published; the original was kept.") }
+        guard try FileStamp.read(url) == originalStamp else { throw AutomationIssue(L("The original changed during conversion. No result was published; the original was kept.")) }
         let destination = try RulePaths.directory(rule.destination)
-        guard !roots.contains(where: { RulePaths.contains(root: $0, path: destination.path) }) else { throw AutomationIssue("The output folder moved inside a watched inbox. The original was kept.") }
+        guard !roots.contains(where: { RulePaths.contains(root: $0, path: destination.path) }) else { throw AutomationIssue(L("The output folder moved inside a watched inbox. The original was kept.")) }
         let values = try payload.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard values.isSymbolicLink != true else { throw AutomationIssue("Symbolic-link outputs cannot be published.") }
-        let result = try RulePaths.publish(payload, into: destination, name: name + (values.isDirectory == true ? "-" + format : "." + FormatCatalog.outputExtension(format)), beforeCommit: { try cancellation.check(); guard try FileStamp.read(url) == originalStamp else { throw AutomationIssue("The original changed during publication. It was kept.") } })
+        guard values.isSymbolicLink != true else { throw AutomationIssue(L("Symbolic-link outputs cannot be published.")) }
+        let result = try RulePaths.publish(payload, into: destination, name: name + (values.isDirectory == true ? "-" + format : "." + FormatCatalog.outputExtension(format)), beforeCommit: { try cancellation.check(); guard try FileStamp.read(url) == originalStamp else { throw AutomationIssue(L("The original changed during publication. It was kept.")) } })
         do {
             try cancellation.check()
             if rule.originalPolicy != .keep {
-                guard try FileStamp.read(url) == originalStamp, try RulePaths.digest(url) == digest else { throw AutomationIssue("The original changed. The output is ready; the original was kept.") }
+                guard try FileStamp.read(url) == originalStamp, try RulePaths.digest(url) == digest else { throw AutomationIssue(L("The original changed. The output is ready; the original was kept.")) }
                 try finishOriginal(url, stamp: originalStamp, digest: digest!, rule: rule, roots: roots, cancellation: cancellation)
             }
-            return .init(message: "Finished · original \(rule.originalPolicy == .keep ? "kept" : rule.originalPolicy == .archive ? "archived" : "sent to Trash")", output: result)
-        } catch { return .init(message: "Output ready · " + error.localizedDescription, output: result) }
+            let message = rule.originalPolicy == .keep ? L("Finished · original kept") : rule.originalPolicy == .archive ? L("Finished · original archived") : L("Finished · original sent to Trash")
+            return .init(message: message, output: result)
+        } catch { return .init(message: L("Output ready · ") + error.localizedDescription, output: result) }
     }
     private func validateOriginalActions(_ file: RecognizedFile, rule: WatchRule) throws {
-        if rule.originalPolicy != .keep && ["geo", "document"].contains(file.category) { throw AutomationIssue("Geospatial and document originals may have companion files. Use Keep original for this category.") }
-        if ["geo", "document"].contains(file.category) && !rule.steps.contains(where: { $0.kind == .convert }) { throw AutomationIssue("Add a conversion block for documents and geospatial files so companion resources are preserved.") }
+        if rule.originalPolicy != .keep && ["geo", "document"].contains(file.category) { throw AutomationIssue(L("Geospatial and document originals may have companion files. Use Keep original for this category.")) }
+        if ["geo", "document"].contains(file.category) && !rule.steps.contains(where: { $0.kind == .convert }) { throw AutomationIssue(L("Add a conversion block for documents and geospatial files so companion resources are preserved.")) }
     }
     private func finishOriginal(_ source: URL, stamp: FileStamp, digest: Data, rule: WatchRule, roots: [String], cancellation: AutomationCancellation) throws {
         try cancellation.check()
@@ -191,28 +201,28 @@ final class AutomationPipeline {
         try fm.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let held = directory.appendingPathComponent(source.lastPathComponent)
         defer { if (try? fm.contentsOfDirectory(atPath: directory.path).isEmpty) == true { try? fm.removeItem(at: directory) } }
-        guard renamex_np(source.path, held.path, UInt32(RENAME_EXCL)) == 0 else { throw AutomationIssue("Could not move the original safely. It was kept.") }
+        guard renamex_np(source.path, held.path, UInt32(RENAME_EXCL)) == 0 else { throw AutomationIssue(L("Could not move the original safely. It was kept.")) }
         do {
             try cancellation.check()
-            guard try FileStamp.read(held) == stamp, try RulePaths.digest(held) == digest else { throw AutomationIssue("The original changed before its final action.") }
+            guard try FileStamp.read(held) == stamp, try RulePaths.digest(held) == digest else { throw AutomationIssue(L("The original changed before its final action.")) }
             if rule.originalPolicy == .trash { try trash(held) }
             else {
                 let archive = try RulePaths.directory(rule.archiveFolder)
-                guard !roots.contains(where: { RulePaths.contains(root: $0, path: archive.path) }) else { throw AutomationIssue("The archive folder moved inside a watched inbox.") }
+                guard !roots.contains(where: { RulePaths.contains(root: $0, path: archive.path) }) else { throw AutomationIssue(L("The archive folder moved inside a watched inbox.")) }
                 _ = try RulePaths.publish(held, into: archive, name: source.lastPathComponent, beforeCommit: {
                     try cancellation.check()
-                    guard try FileStamp.read(held) == stamp, try RulePaths.digest(held) == digest else { throw AutomationIssue("The original changed during archive copying.") }
+                    guard try FileStamp.read(held) == stamp, try RulePaths.digest(held) == digest else { throw AutomationIssue(L("The original changed during archive copying.")) }
                 })
                 try cancellation.check()
-                guard try FileStamp.read(held) == stamp, try RulePaths.digest(held) == digest else { throw AutomationIssue("The original changed before archive removal.") }
+                guard try FileStamp.read(held) == stamp, try RulePaths.digest(held) == digest else { throw AutomationIssue(L("The original changed before archive removal.")) }
                 try fm.removeItem(at: held)
             }
         } catch {
             if fm.fileExists(atPath: held.path) {
                 if renamex_np(held.path, source.path, UInt32(RENAME_EXCL)) != 0 {
-                    throw AutomationIssue("\(error.localizedDescription) The original is preserved at \(held.path); a file already occupies its former name.")
+                    throw AutomationIssue(L("%@ The original is preserved at %@; a file already occupies its former name.", error.localizedDescription, held.path))
                 }
-                throw AutomationIssue("\(error.localizedDescription) The original was restored to the inbox.")
+                throw AutomationIssue(L("%@ The original was restored to the inbox.", error.localizedDescription))
             }
             throw error
         }

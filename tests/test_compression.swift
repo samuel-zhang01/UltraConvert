@@ -102,6 +102,28 @@ import AppKit
         app.skipSame.state = .off; app.skipOptionChanged()
         expect(mixedAudio.custom.isEnabled && mixedAudio.slider.isEnabled)
         expect(mixedAudio.skipNotice.isHidden && mixedAudio.conversionInfos.count == 1)
+        // Slider refreshes reuse batch totals. Mutating metadata, filtering a
+        // different output format or replacing inputs must discard both totals.
+        let source: [String: Any] = ["format": "mp3", "duration": 60.0, "size_bytes": 1_000_000]
+        let cached = CompressionControl(category: "audio", target: "mp3", infos: [source], preferences: isolated)
+        cached.custom.state = .on; cached.slider.doubleValue = 100; cached.refresh()
+        let baseline = cached.estimate.stringValue
+        expect(baseline.contains("2.4 MB") && baseline.contains("140% larger"))
+        cached.infos[0]["duration"] = true; cached.refresh()
+        expect(cached.estimate.stringValue.contains("known duration"))
+        cached.infos = [source]; cached.refresh()
+        expect(cached.estimate.stringValue == baseline)
+        cached.infos[0]["size_bytes"] = 4_800_000; cached.refresh()
+        expect(cached.estimate.stringValue.contains("50% smaller"))
+        cached.infos = Array(repeating: source, count: 1_000)
+        cached.skipsMatchingFiles = true; cached.refresh()
+        expect(cached.estimate.stringValue.contains("No output"))
+        cached.target = "m4a"; cached.refresh()
+        expect(cached.estimate.stringValue.contains("1000 files"))
+        cached.target = "mp3"; cached.infos[20]["format"] = "wav"; cached.refresh()
+        expect(cached.estimate.stringValue == baseline)
+        cached.skipsMatchingFiles = false; cached.refresh()
+        expect(cached.estimate.stringValue.contains("1000 files"))
         app.isEstimatingSize = true; app.setBusy(true)
         app.handleEvents(Data("{\"event\":\"estimating\",\"sample\":2,\"total\":3}\n".utf8))
         expect(app.status.stringValue.contains("scene 2 of 3"))

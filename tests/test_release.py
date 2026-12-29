@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,35 @@ import package_app
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_language_tables_cover_native_strings_and_finder_services(self):
+        tables = package_app.localized_resources()
+        keys = {
+            json.loads(literal)
+            for source in package_app.APP_SOURCES
+            for literal in re.findall(r'\bL\(("(?:[^"\\]|\\.)*")', source.read_text())
+        }
+        for language in ("en", "fr"):
+            app = plistlib.loads(tables[f"{language}.lproj/Localizable.strings"])
+            self.assertEqual(set(app), keys)
+            menu = plistlib.loads(tables[f"{language}.lproj/ServicesMenu.strings"])
+            self.assertEqual(
+                set(menu), {s["NSMenuItem"]["default"] for s in package_app.format_services()}
+            )
+        with tempfile.TemporaryDirectory() as temporary:
+            app = self.exported_app(temporary)
+            package_app.validate_update_payload(app)
+            (app / "Contents/Resources/fr.lproj/Localizable.strings").write_bytes(b"changed")
+            with self.assertRaisesRegex(RuntimeError, "language resources"):
+                package_app.validate_update_payload(app)
+
+    def test_translation_cannot_change_format_arguments_or_duplicate_a_key(self):
+        for invalid in ['{"%ld": "%@"}', '{"%@": "%@ %@"}', '{"A": "B", "A": "C"}', '{"A": ""}']:
+            with (
+                patch.object(Path, "read_text", return_value=invalid),
+                self.assertRaises(ValueError),
+            ):
+                package_app.localized_resources()
+
     def setUp(self):
         fixture = tempfile.TemporaryDirectory()
         self.addCleanup(fixture.cleanup)
@@ -230,6 +260,10 @@ class ReleaseTests(unittest.TestCase):
         )
         source = resources / "Source"
         source.mkdir()
+        for relative, payload in package_app.localized_resources().items():
+            table = resources / relative
+            table.parent.mkdir(exist_ok=True)
+            table.write_bytes(payload)
         for path in package_app.conversion_sources():
             shutil.copyfile(path, source / path.name)
         shutil.copyfile(package_app.ROOT / "requirements.txt", resources / "requirements.txt")
@@ -473,6 +507,7 @@ class ReleaseTests(unittest.TestCase):
                 "LICENSE",
                 "assets/UltraConvert.icns",
                 "assets/logo.png",
+                "assets/locales/fr.json",
                 "install.py",
                 "uninstall.py",
                 "scripts/package_app.py",

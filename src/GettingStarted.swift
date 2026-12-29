@@ -4,7 +4,7 @@ enum GuideDestination: Equatable { case addFiles, rules, settings, finderSetting
 
 /// An optional, nonmodal task map. Reading help never alters a batch or a rule.
 final class GettingStarted: NSWindowController {
-    let topics = NSSegmentedControl(labels: ["Convert Files", "Finder", "Folder Rules", "Options & Startup"], trackingMode: .selectOne, target: nil, action: nil)
+    let topics = NSSegmentedControl(labels: [L("Convert Files"), L("Finder"), L("Folder Rules"), L("Options & Startup")], trackingMode: .selectOne, target: nil, action: nil)
     let body = NSStackView()
     let actions = NSStackView()
     let scroll = NSScrollView()
@@ -13,23 +13,24 @@ final class GettingStarted: NSWindowController {
     init(route: @escaping (GuideDestination) -> Void) {
         self.route = route
         let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 640), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        panel.title = "Getting Started — UltraConvert"; panel.titlebarAppearsTransparent = true
+        panel.title = L("Getting Started — UltraConvert"); panel.titlebarAppearsTransparent = true
         panel.contentMinSize = NSSize(width: 680, height: 520); panel.isReleasedWhenClosed = false
         super.init(window: panel)
         let main = NSStackView(); main.orientation = .vertical; main.alignment = .leading; main.spacing = 16
         pin(main, in: panel.contentView!, inset: 24)
         func full(_ view: NSView) { main.addArrangedSubview(view); view.widthAnchor.constraint(equalTo: main.widthAnchor).isActive = true }
-        full(uiLabel("Start with a task", size: 25, weight: .semibold))
-        full(uiLabel("Convert a batch now, use Finder shortcuts, or let folder rules handle new files. Everything runs on your Mac.", size: 13, color: .secondaryLabelColor))
+        full(uiLabel(L("Start with a task"), size: 25, weight: .semibold))
+        full(uiLabel(L("Convert a batch now, use Finder shortcuts, or let folder rules handle new files. Everything runs on your Mac."), size: 13, color: .secondaryLabelColor))
+        topics.segmentDistribution = .fillProportionally
         topics.selectedSegment = 0; topics.target = self; topics.action = #selector(changeTopic)
-        topics.setAccessibilityLabel("Getting Started topics"); full(topics)
+        topics.setAccessibilityLabel(L("Getting Started topics")); full(topics)
         scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = false
         let canvas = FlippedView(); canvas.translatesAutoresizingMaskIntoConstraints = false; scroll.documentView = canvas
         body.orientation = .vertical; body.alignment = .leading; body.spacing = 12; body.translatesAutoresizingMaskIntoConstraints = false
         canvas.addSubview(body)
         NSLayoutConstraint.activate([canvas.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor), body.leadingAnchor.constraint(equalTo: canvas.leadingAnchor), body.trailingAnchor.constraint(equalTo: canvas.trailingAnchor, constant: -8), body.topAnchor.constraint(equalTo: canvas.topAnchor), body.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -8)])
         full(scroll); scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        let note = uiLabel("Reopen this guide with Getting Started in the converter or the Help menu. Press Command–Comma to open Settings.", size: 13)
+        let note = uiLabel(L("Reopen this guide with Getting Started in the converter or the Help menu. Press Command–Comma to open Settings."), size: 13)
         full(note)
         actions.spacing = 8; full(actions)
         render(); panel.center()
@@ -51,34 +52,35 @@ final class GettingStarted: NSWindowController {
     }
     func render() {
         for stack in [body, actions] { for view in stack.arrangedSubviews { stack.removeArrangedSubview(view); view.removeFromSuperview() } }
+        if topics.selectedSegment >= 0 { scroll.setAccessibilityLabel(topics.label(forSegment: topics.selectedSegment)) }
         switch topics.selectedSegment {
         case 1:
-            card("Quick Actions · convert any supported batch", "In Finder, select one or more files, right-click → Quick Actions → Convert Here with UltraConvert. The app opens for review. ‘Here’ saves single-file results beside each original. Convert to Destination with UltraConvert uses your saved output folder.")
-            card("Services · choose a format first", "Right-click files → Services → Convert Here with UltraConvert — Choose Format… Select a category and format, then Review Conversion. Convert to MP3 with UltraConvert is a preset shortcut. Click Convert in the app to start; choosing a shortcut starts no conversion.")
-            card("If an action is missing", "Open Settings → Finder to install or repair Quick Actions. Enable them in System Settings → General → Login Items & Extensions → Finder (ⓘ). For format shortcuts, use System Settings → Keyboard → Keyboard Shortcuts → Services. macOS chooses which Services suit your selected file types; use the general Quick Action for a misnamed file.")
-            action("Open Finder Setup…", .finderSettings)
+            card(L("Quick Actions · convert any supported batch"), L("In Finder, select one or more files, right-click → Quick Actions → Convert Here with UltraConvert. The app opens for review. ‘Here’ saves single-file results beside each original. Convert to Destination with UltraConvert uses your saved output folder."))
+            card(L("Services · choose a format first"), L("Right-click files → Services → Convert Here with UltraConvert — Choose Format… Select a category and format, then Review Conversion. Convert to MP3 with UltraConvert is a preset shortcut. Click Convert in the app to start; choosing a shortcut starts no conversion."))
+            card(L("If an action is missing"), L("Open Settings → Finder to install or repair Quick Actions. Enable them in System Settings → General → Login Items & Extensions → Finder (ⓘ). For format shortcuts, use System Settings → Keyboard → Keyboard Shortcuts → Services. macOS chooses which Services suit your selected file types; use the general Quick Action for a misnamed file."))
+            action(L("Open Finder Setup…"), .finderSettings)
         case 2:
-            card("1. Choose a template and two folders", "Open Folder Rules → New Rule → Audio → MP3, Images → WebP or Data → YAML. WHEN is the inbox to watch; SAVE is a separate output folder outside every watched inbox. Templates start off. Files already present are ignored when watching starts.")
-            card("2. Match files and order the actions", "IF checks the detected file format, category or filename. ALL means every condition must match; ANY means at least one. DO actions run from top to bottom. Convert sets the current format; Rename changes the output name. After Convert to MP3, {name}-{format} makes Recording-mp3.mp3. Move Rename before Convert and {format} uses the input format instead. The wait time lets a file finish copying before inspection.")
-            card("3. Preview, then enable and save", "Preview a File shows a plan without changing files. Check the output and AFTER SUCCESS policy. Keep the original is the default; Archive or Trash only applies after successful output and your acknowledgement. Enable this rule, then Save Rule. Unsaved edits do not change a running rule.")
-            card("Pause, existing files and activity", "Pause All stops new work. Run Existing Files explicitly queues files already in the inbox using saved enabled rules. Activity shows results and errors. Closing the converter keeps enabled rules running; Quit UltraConvert stops watching. Launch at login is optional in Settings.")
-            action("Open Folder Rules…", .rules)
+            card(L("1. Choose a template and two folders"), L("Open Folder Rules → New Rule → Audio → MP3, Images → WebP or Data → YAML. WHEN is the inbox to watch; SAVE is a separate output folder outside every watched inbox. Templates start off. Files already present are ignored when watching starts."))
+            card(L("2. Match files and order the actions"), L("IF checks the detected file format, category or filename. ALL means every condition must match; ANY means at least one. DO actions run from top to bottom. Convert sets the current format; Rename changes the output name. After Convert to MP3, {name}-{format} makes Recording-mp3.mp3. Move Rename before Convert and {format} uses the input format instead. The wait time lets a file finish copying before inspection."))
+            card(L("3. Preview, then enable and save"), L("Preview a File shows a plan without changing files. Check the output and AFTER SUCCESS policy. Keep the original is the default; Archive or Trash only applies after successful output and your acknowledgement. Enable this rule, then Save Rule. Unsaved edits do not change a running rule."))
+            card(L("Pause, existing files and activity"), L("Pause All stops new work. Run Existing Files explicitly queues files already in the inbox using saved enabled rules. Activity shows results and errors. Closing the converter keeps enabled rules running; Quit UltraConvert stops watching. Launch at login is optional in Settings."))
+            action(L("Open Folder Rules…"), .rules)
         case 3:
-            card("Where results go", "Beside source files saves single-file outputs next to their originals. Saved destination uses the folder remembered with Set as Default. Choose destination selects a folder for this batch. Destination batches use a Converted folder; files that need companions stay together. Existing names receive a numbered suffix.")
-            card("Batch options", "Skip files already in target format leaves matching files unchanged and records them as skipped. Open results when finished reveals successful outputs. Choose 2 files at a time for most batches or 1 to reduce memory use with large files. These settings do not affect folder-rule jobs.")
-            card("Startup and recovery", "In Settings → General, Launch at login starts UltraConvert after you sign in. Start minimized at login keeps the converter window closed and provides a menu bar icon, even without folder rules. Use Open Converter in the menu bar whenever you need it. Both options are optional. Report explains failures, Retry Failed prepares those files for review, and Help → Check Setup checks the local engines.")
-            card("Keep the app up to date", "Use UltraConvert → Check for Updates to download, install and relaunch. Settings controls daily checks, downloading in the background and optional preview releases. Updates wait for active conversions and rule previews; save rule edits first. Your queued files reopen after relaunch. Conversion engines are updated separately.")
-            action("Open Settings…", .settings); action("Check Setup…", .setup)
+            card(L("Where results go"), L("Beside source files saves single-file outputs next to their originals. Saved destination uses the folder remembered with Set as Default. Choose destination selects a folder for this batch. Destination batches use a Converted folder; files that need companions stay together. Existing names receive a numbered suffix."))
+            card(L("Batch options"), L("Skip files already in target format leaves matching files unchanged and records them as skipped. Open results when finished reveals successful outputs. Choose 2 files at a time for most batches or 1 to reduce memory use with large files. These settings do not affect folder-rule jobs."))
+            card(L("Startup and recovery"), L("In Settings → General, Launch at login starts UltraConvert after you sign in. Start minimized at login keeps the converter window closed and provides a menu bar icon, even without folder rules. Use Open Converter in the menu bar whenever you need it. Both options are optional. Report explains failures, Retry Failed prepares those files for review, and Help → Check Setup checks the local engines."))
+            card(L("Keep the app up to date"), L("Use UltraConvert → Check for Updates to download, install and relaunch. Settings controls daily checks, downloading in the background and optional preview releases. Updates wait for active conversions and rule previews; save rule edits first. Your queued files reopen after relaunch. Conversion engines are updated separately."))
+            action(L("Open Settings…"), .settings); action(L("Check Setup…"), .setup)
         default:
-            card("1. Add files", "Drop one or more files into the converter or use Add Files (⌘O). UltraConvert checks file contents where possible. Review the detected format beside each file. Add Files keeps the current queue. Remove Selected and Clear only remove queue entries.")
-            card("2. Choose formats and a save location", "Pick an output format for each detected category. For smaller files, try Custom quality when available. Audio size updates as you drag. For a single video, click Estimate Size to sample it. Mixed batches can have different targets, such as images → PNG and audio → MP3. Review each file’s source → target preview and the Save to explanation. A queue’s right-click format shortcut loads only the selected files for review; click Convert to start.")
-            card("3. Convert and find the results", "Click Convert. Show Results reveals the new files; Report explains failures or skipped files. You can cancel; completed outputs remain. Manual conversions always keep originals and never replace existing files. Folder rules have their own explicit original-file policy.")
-            action("Add Files…", .addFiles)
+            card(L("1. Add files"), L("Drop one or more files into the converter or use Add Files (⌘O). UltraConvert checks file contents where possible. Review the detected format beside each file. Add Files keeps the current queue. Remove Selected and Clear only remove queue entries."))
+            card(L("2. Choose formats and a save location"), L("Pick an output format for each detected category. For smaller files, try Custom quality when available. Audio size updates as you drag. For a single video, click Estimate Size to sample it. Mixed batches can have different targets, such as images → PNG and audio → MP3. Review each file’s source → target preview and the Save to explanation. A queue’s right-click format shortcut loads only the selected files for review; click Convert to start."))
+            card(L("3. Convert and find the results"), L("Click Convert. Show Results reveals the new files; Report explains failures or skipped files. You can cancel; completed outputs remain. Manual conversions always keep originals and never replace existing files. Folder rules have their own explicit original-file policy."))
+            action(L("Add Files…"), .addFiles)
         }
-        actions.insertArrangedSubview(RuleButton("Done", action: { [weak self] in self?.close() }), at: 0)
+        actions.insertArrangedSubview(RuleButton(L("Done"), action: { [weak self] in self?.close() }), at: 0)
         if let done = actions.arrangedSubviews.first as? NSButton { done.keyEquivalent = "\u{1b}"; done.keyEquivalentModifierMask = [] }
         actions.insertArrangedSubview(NSView(), at: 1)
-        action("Full Guide", .fullGuide)
+        action(L("Full Guide"), .fullGuide)
         window?.contentView?.layoutSubtreeIfNeeded(); InterfaceMotion.snapScroll(scroll, to: .zero)
     }
 }

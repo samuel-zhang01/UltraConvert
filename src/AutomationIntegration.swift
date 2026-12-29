@@ -18,7 +18,7 @@ extension ConverterApp {
     }
     @objc func showFolderRules() {
         guard let automation else {
-            let alert = NSAlert(); alert.messageText = "Folder rules need attention"; alert.informativeText = automationError ?? "Could not load folder automation."; alert.runModal(); return
+            let alert = NSAlert(); alert.messageText = L("Folder rules need attention"); alert.informativeText = automationError ?? L("Could not load folder automation."); alert.runModal(); return
         }
         if rulesController == nil {
             rulesController = FolderRulesWindow(runtime: automation)
@@ -45,16 +45,16 @@ extension ConverterApp {
                 item.button?.setAccessibilityLabel("UltraConvert")
                 watcherStatusItem = item
             }
-            let currentStatus = watching ? (automation?.status ?? "Ready") : "Ready · converter minimized"
+            let currentStatus = watching ? (automation?.status ?? L("Ready")) : L("Ready · converter minimized")
             watcherStatusItem?.button?.toolTip = "UltraConvert · " + currentStatus
             let menu = NSMenu()
             let state = NSMenuItem(title: currentStatus, action: nil, keyEquivalent: ""); state.isEnabled = false; menu.addItem(state); menu.addItem(.separator())
-            addMenuItem(menu, "Open Converter", #selector(showConverter), symbol: "arrow.triangle.2.circlepath")
-            addMenuItem(menu, "Folder Rules…", #selector(showFolderRules), symbol: "square.stack.3d.up")
-            if let automation, watching { addMenuItem(menu, automation.paused ? "Resume Folder Rules" : "Pause Folder Rules", #selector(toggleFolderWatching), symbol: automation.paused ? "play" : "pause") }
-            addMenuItem(menu, "Settings…", #selector(showSettings), symbol: "gearshape")
-            addMenuItem(menu, "Check for Updates…", #selector(checkForUpdates), symbol: "arrow.down.circle")
-            menu.addItem(.separator()); menu.addItem(withTitle: "Quit UltraConvert", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            addMenuItem(menu, L("Open Converter"), #selector(showConverter), symbol: "arrow.triangle.2.circlepath")
+            addMenuItem(menu, L("Folder Rules…"), #selector(showFolderRules), symbol: "square.stack.3d.up")
+            if let automation, watching { addMenuItem(menu, automation.paused ? L("Resume Folder Rules") : L("Pause Folder Rules"), #selector(toggleFolderWatching), symbol: automation.paused ? "play" : "pause") }
+            addMenuItem(menu, L("Settings…"), #selector(showSettings), symbol: "gearshape")
+            addMenuItem(menu, L("Check for Updates…"), #selector(checkForUpdates), symbol: "arrow.down.circle")
+            menu.addItem(.separator()); menu.addItem(withTitle: L("Quit UltraConvert"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
             watcherStatusItem?.menu = menu
         } else if let item = watcherStatusItem { NSStatusBar.system.removeStatusItem(item); watcherStatusItem = nil }
     }
@@ -70,24 +70,24 @@ final class FormatPicker: NSWindowController {
     init(count: Int, choose: @escaping (String) -> Void) {
         self.choose = choose
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Convert Here with UltraConvert"; window.isReleasedWhenClosed = false
+        window.title = L("Convert Here with UltraConvert"); window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 600, height: 300)
-        cancel = RuleButton("Cancel", action: { [weak window] in window?.performClose(nil) }); cancel.keyEquivalent = "\u{1b}"
+        cancel = RuleButton(L("Cancel"), action: { [weak window] in window?.performClose(nil) }); cancel.keyEquivalent = "\u{1b}"
         cancel.keyEquivalentModifierMask = []
-        review = RuleButton("Review Conversion", action: {}); review.keyEquivalent = "\r"
+        review = RuleButton(L("Review Conversion"), action: {}); review.keyEquivalent = "\r"
         review.keyEquivalentModifierMask = []
         super.init(window: window)
         let stack = NSStackView(); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false; window.contentView!.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 24), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -24), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 22)])
-        stack.addArrangedSubview(uiLabel("Choose an output format", size: 23, weight: .semibold))
-        stack.addArrangedSubview(uiLabel("\(count) selected file(s) · save beside originals", size: 13, color: .secondaryLabelColor))
-        category.addItems(withTitles: FormatCatalog.groups.map(\.title)); category.setAccessibilityLabel("Output format category"); format.setAccessibilityLabel("Output file format")
+        stack.addArrangedSubview(uiLabel(L("Choose an output format"), size: 23, weight: .semibold))
+        stack.addArrangedSubview(uiLabel(L("%ld selected file(s) · save beside originals", count), size: 13, color: .secondaryLabelColor))
+        category.addItems(withTitles: FormatCatalog.groups.map(\.title)); category.setAccessibilityLabel(L("Output format category")); format.setAccessibilityLabel(L("Output file format"))
         category.changed { [weak self] in self?.refreshFormats() }; refreshFormats()
         let row = NSStackView(views: [category, format]); row.spacing = 12; stack.addArrangedSubview(row); row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         format.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.45).isActive = true
         category.leadingAnchor.constraint(equalTo: row.leadingAnchor).isActive = true
         format.trailingAnchor.constraint(equalTo: row.trailingAnchor).isActive = true
-        stack.addArrangedSubview(uiLabel("All formats are listed. UltraConvert detects your files and checks compatibility before you click Convert.", size: 13, color: .secondaryLabelColor))
+        stack.addArrangedSubview(uiLabel(L("All formats are listed. UltraConvert detects your files and checks compatibility before you click Convert."), size: 13, color: .secondaryLabelColor))
         review.invoke = { [weak self] in guard let self, let value = self.format.selectedItem?.representedObject as? String else { return }; self.choose(value); self.close() }
         let footer = NSStackView(views: [NSView(), cancel, review]); footer.spacing = 8; stack.addArrangedSubview(footer); footer.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         stack.bottomAnchor.constraint(lessThanOrEqualTo: window.contentView!.bottomAnchor, constant: -22).isActive = true

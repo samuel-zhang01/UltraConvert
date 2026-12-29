@@ -50,19 +50,19 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     let editorScroll = NSScrollView()
     let activityScroll = NSScrollView()
     let stateLabel = NSTextField(wrappingLabelWithString: "")
-    let message = RuleMessageField(wrappingLabelWithString: "Choose a template or create a rule. Rules stay off until you save and enable them.")
+    let message = RuleMessageField(wrappingLabelWithString: L("Choose a template or create a rule. Rules stay off until you save and enable them."))
     let pause = RuleButton()
     let save = RuleButton()
     let test = RuleButton()
     let cancelTest = RuleButton()
     let viewPreviewDetails = RuleButton()
     let existing = RuleButton()
-    let setupGuide = NSTextField(wrappingLabelWithString: "Choose inbox and output folders.\nPreview a file; nothing changes.\nEnable and Save Rule to watch.")
+    let setupGuide = NSTextField(wrappingLabelWithString: L("Choose inbox and output folders.\nPreview a file; nothing changes.\nEnable and Save Rule to watch."))
     let editingStatus = NSTextField(wrappingLabelWithString: "")
     let name = NSTextField()
-    let enabled = NSButton(checkboxWithTitle: "Enable this rule after saving", target: nil, action: nil)
-    let recursive = NSButton(checkboxWithTitle: "Include subfolders", target: nil, action: nil)
-    let acknowledge = NSButton(checkboxWithTitle: "I allow originals to leave the inbox after successful output", target: nil, action: nil)
+    let enabled = NSButton(checkboxWithTitle: L("Enable this rule after saving"), target: nil, action: nil)
+    let recursive = NSButton(checkboxWithTitle: L("Include subfolders"), target: nil, action: nil)
+    let acknowledge = NSButton(checkboxWithTitle: L("I allow originals to leave the inbox after successful output"), target: nil, action: nil)
     let settle = NSPopUpButton()
     let matching = NSPopUpButton()
     let policy = RulePopup()
@@ -70,9 +70,9 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     var draft = WatchRule()
     var conditions: [(MatchField, NSControl)] = []
     var steps: [(StepKind, NSControl)] = []
-    let flowSummary = NSTextField(wrappingLabelWithString: "Choose a template to build your first flow.")
+    let flowSummary = NSTextField(wrappingLabelWithString: L("Choose a template to build your first flow."))
     var exampleLabels: [NSTextField] = []
-    let branchStatus = NSTextField(wrappingLabelWithString: "Preview a file to see which path it takes.")
+    let branchStatus = NSTextField(wrappingLabelWithString: L("Preview a file to see which path it takes."))
     private(set) var flowRevision = 0
     private let flowSession = UUID().uuidString
     var showsArrivalOptions = false
@@ -98,83 +98,83 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     init(runtime: FolderAutomation) {
         self.runtime = runtime
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 750), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "Folder Rules — UltraConvert"; window.titlebarAppearsTransparent = true
+        window.title = L("Folder Rules — UltraConvert"); window.titlebarAppearsTransparent = true
         window.contentMinSize = NSSize(width: 900, height: 620); window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
         let main = NSStackView(); main.orientation = .vertical; main.alignment = .leading; main.spacing = 16
         main.translatesAutoresizingMaskIntoConstraints = false; window.contentView!.addSubview(main)
         NSLayoutConstraint.activate([main.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 22), main.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -22), main.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 18), main.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor, constant: -18)])
-        let titles = vertical([uiLabel("Folder Rules", size: 25, weight: .semibold), uiLabel("Snap together a flow. Let new files do the rest.", size: 13, color: .secondaryLabelColor)])
-        pause.title = "Pause All"; pause.bezelStyle = .rounded; pause.target = pause; pause.action = #selector(RuleButton.performAction)
+        let titles = vertical([uiLabel(L("Folder Rules"), size: 25, weight: .semibold), uiLabel(L("Snap together a flow. Let new files do the rest."), size: 13, color: .secondaryLabelColor)])
+        pause.title = L("Pause All"); pause.bezelStyle = .rounded; pause.target = pause; pause.action = #selector(RuleButton.performAction)
         pause.invoke = { [weak self] in guard let self else { return }; self.runtime.setPaused(!self.runtime.paused); self.refreshStatus() }
-        let settings = RuleButton("Settings…", symbol: "gearshape", action: { (NSApp.delegate as? ConverterApp)?.showSettings() })
+        let settings = RuleButton(L("Settings…"), symbol: "gearshape", action: { (NSApp.delegate as? ConverterApp)?.showSettings() })
         let header = horizontal([titles, NSView(), settings, pause]); full(header, in: main)
-        stateLabel.font = .systemFont(ofSize: 13, weight: .medium); stateLabel.setAccessibilityLabel("Folder watcher status"); full(stateLabel, in: main)
+        stateLabel.font = .systemFont(ofSize: 13, weight: .medium); stateLabel.setAccessibilityLabel(L("Folder watcher status")); full(stateLabel, in: main)
         let area = NSStackView(); area.orientation = .horizontal; area.alignment = .top; area.spacing = 20; full(area, in: main)
         area.setContentHuggingPriority(.defaultLow, for: .vertical)
         let sidebar = vertical([]); sidebar.spacing = 10; sidebar.widthAnchor.constraint(equalToConstant: 240).isActive = true
-        full(uiLabel("RULES · FIRST MATCH WINS", size: 12, weight: .semibold, color: .secondaryLabelColor), in: sidebar)
-        let new = RulePopup(); new.addItem(withTitle: "＋ New Rule…")
-        for title in ["Blank rule", "Audio → MP3", "Images → WebP", "Data → YAML"] { new.addItem(withTitle: title) }
+        full(uiLabel(L("RULES · FIRST MATCH WINS"), size: 12, weight: .semibold, color: .secondaryLabelColor), in: sidebar)
+        let new = RulePopup(); new.addItem(withTitle: L("＋ New Rule…"))
+        for title in [L("Blank rule"), L("Audio → MP3"), L("Images → WebP"), L("Data → YAML")] { new.addItem(withTitle: title) }
         new.changed { [weak self, weak new] in guard let self, let new, new.indexOfSelectedItem > 0 else { return }; self.newRule(template: new.indexOfSelectedItem); new.selectItem(at: 0) }
         full(new, in: sidebar)
-        setupGuide.font = .systemFont(ofSize: 13); setupGuide.textColor = .labelColor; setupGuide.setAccessibilityLabel("Folder rule setup checklist")
+        setupGuide.font = .systemFont(ofSize: 13); setupGuide.textColor = .labelColor; setupGuide.setAccessibilityLabel(L("Folder rule setup checklist"))
         full(setupGuide, in: sidebar)
-        let palette = horizontal([RuleButton("Convert", symbol: "plus", action: { [weak self] in self?.addStep(.convert) }), RuleButton("Rename", symbol: "plus", action: { [weak self] in self?.addStep(.rename) })])
+        let palette = horizontal([RuleButton(L("Convert"), symbol: "plus", action: { [weak self] in self?.addStep(.convert) }), RuleButton(L("Rename"), symbol: "plus", action: { [weak self] in self?.addStep(.rename) })])
         actionPaletteButtons = palette.arrangedSubviews.compactMap { $0 as? NSButton }
-        for button in actionPaletteButtons { button.setAccessibilityLabel("Add " + button.title + " action") }
-        full(uiLabel("ADD AN ACTION BLOCK", size: 12, weight: .semibold, color: .secondaryLabelColor), in: sidebar); full(palette, in: sidebar)
+        for button in actionPaletteButtons { button.setAccessibilityLabel(L("Add %@ action", button.title)) }
+        full(uiLabel(L("ADD AN ACTION BLOCK"), size: 12, weight: .semibold, color: .secondaryLabelColor), in: sidebar); full(palette, in: sidebar)
         let list = NSScrollView(); list.hasVerticalScroller = true; list.autohidesScrollers = true; list.borderType = .noBorder
         let column = NSTableColumn(identifier: .init("rules")); column.width = 235; table.addTableColumn(column); table.headerView = nil; table.rowHeight = 52
-        table.dataSource = self; table.delegate = self; table.style = .sourceList; table.allowsEmptySelection = false; table.setAccessibilityLabel("Folder rule priority list")
+        table.dataSource = self; table.delegate = self; table.style = .sourceList; table.allowsEmptySelection = false; table.setAccessibilityLabel(L("Folder rule priority list"))
         list.documentView = table; full(list, in: sidebar)
         list.heightAnchor.constraint(greaterThanOrEqualToConstant: 90).isActive = true
-        let tools = horizontal([RuleButton("Duplicate", action: { [weak self] in self?.duplicate() }), RuleButton("Remove", action: { [weak self] in self?.remove() })]); full(tools, in: sidebar)
-        let order = horizontal([RuleButton("Move Up", symbol: "arrow.up", action: { [weak self] in self?.reorder(-1) }), RuleButton("Move Down", symbol: "arrow.down", action: { [weak self] in self?.reorder(1) })]); full(order, in: sidebar)
+        let tools = horizontal([RuleButton(L("Duplicate"), action: { [weak self] in self?.duplicate() }), RuleButton(L("Remove"), action: { [weak self] in self?.remove() })]); full(tools, in: sidebar)
+        let order = horizontal([RuleButton(L("Move Up"), symbol: "arrow.up", action: { [weak self] in self?.reorder(-1) }), RuleButton(L("Move Down"), symbol: "arrow.down", action: { [weak self] in self?.reorder(1) })]); full(order, in: sidebar)
         ruleTools = (tools.arrangedSubviews + order.arrangedSubviews).compactMap { $0 as? NSButton }
-        let lifetime = uiLabel("Close a window to keep rules running. Quit UltraConvert to stop them.", size: 13)
-        lifetime.setAccessibilityLabel("Folder watcher lifetime"); lifetime.toolTip = "Closing the converter keeps enabled rules running. Quit UltraConvert to stop them. Files already present when watching starts are ignored."; full(lifetime, in: sidebar)
+        let lifetime = uiLabel(L("Close a window to keep rules running. Quit UltraConvert to stop them."), size: 13)
+        lifetime.setAccessibilityLabel(L("Folder watcher lifetime")); lifetime.toolTip = L("Closing the converter keeps enabled rules running. Quit UltraConvert to stop them. Files already present when watching starts are ignored."); full(lifetime, in: sidebar)
         area.addArrangedSubview(sidebar)
         let right = vertical([]); right.spacing = 12; area.addArrangedSubview(right)
         right.widthAnchor.constraint(equalTo: area.widthAnchor, constant: -260).isActive = true
-        let tabs = NSSegmentedControl(labels: ["Rule Builder", "Activity"], trackingMode: .selectOne, target: self, action: #selector(changeTab(_:))); tabs.selectedSegment = 0; tabs.setAccessibilityLabel("Folder rules view"); viewTabs = tabs
+        let tabs = NSSegmentedControl(labels: [L("Rule Builder"), L("Activity")], trackingMode: .selectOne, target: self, action: #selector(changeTab(_:))); tabs.selectedSegment = 0; tabs.setAccessibilityLabel(L("Folder rules view")); viewTabs = tabs
         full(tabs, in: right)
         flowSummary.font = .systemFont(ofSize: 13, weight: .medium); flowSummary.maximumNumberOfLines = 3
-        flowSummary.setAccessibilityLabel("Live flow summary"); full(flowSummary, in: right)
+        flowSummary.setAccessibilityLabel(L("Live flow summary")); full(flowSummary, in: right)
         let navigation = horizontal([])
-        for (key, title) in [("WHEN", "Inbox"), ("IF", "Match"), ("DO", "Actions"), ("SAVE", "Output"), ("AFTER", "Original")] {
+        for (key, title) in [("WHEN", L("Inbox")), ("IF", L("Match")), ("DO", L("Actions")), ("SAVE", L("Output")), ("AFTER", L("Original"))] {
             if !navigation.arrangedSubviews.isEmpty { navigation.addArrangedSubview(uiLabel("→", size: 12, color: .secondaryLabelColor)) }
-            let button = RuleButton(title, action: { [weak self] in self?.jumpToBlock(key) }); button.identifier = .init(key); button.setAccessibilityLabel("Jump to " + title + " block"); navigationButtons.append(button); navigation.addArrangedSubview(button)
+            let button = RuleButton(title, action: { [weak self] in self?.jumpToBlock(key) }); button.identifier = .init(key); button.setAccessibilityLabel(L("Jump to %@ block", title)); navigationButtons.append(button); navigation.addArrangedSubview(button)
         }
         navigation.addArrangedSubview(NSView()); full(navigation, in: right)
         setupScroll(editorScroll, stack: body)
         activityScroll.hasVerticalScroller = true; activityScroll.autohidesScrollers = true; activityScroll.drawsBackground = false
         let activityColumn = NSTableColumn(identifier: .init("activity")); activityColumn.width = 700; activityColumn.minWidth = 400; activityTable.addTableColumn(activityColumn)
         activityTable.headerView = nil; activityTable.rowHeight = 98; activityTable.style = .fullWidth; activityTable.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
-        activityTable.dataSource = self; activityTable.delegate = self; activityTable.setAccessibilityLabel("Last 200 local folder-rule outcomes")
+        activityTable.dataSource = self; activityTable.delegate = self; activityTable.setAccessibilityLabel(L("Last 200 local folder-rule outcomes"))
         activityScroll.documentView = activityTable
         full(editorScroll, in: right); full(activityScroll, in: right); activityScroll.isHidden = true
         editorScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true; activityScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
-        message.font = .systemFont(ofSize: 13); message.isSelectable = true; message.maximumNumberOfLines = 4; message.lineBreakMode = .byTruncatingTail; message.setAccessibilityLabel("Rule editor result"); full(message, in: right)
+        message.font = .systemFont(ofSize: 13); message.isSelectable = true; message.maximumNumberOfLines = 4; message.lineBreakMode = .byTruncatingTail; message.setAccessibilityLabel(L("Rule editor result")); full(message, in: right)
         message.heightAnchor.constraint(lessThanOrEqualToConstant: 62).isActive = true
         message.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        save.title = "Save Rule"; save.bezelStyle = .rounded; save.target = save; save.action = #selector(RuleButton.performAction); save.keyEquivalent = "s"; save.keyEquivalentModifierMask = .command
+        save.title = L("Save Rule"); save.bezelStyle = .rounded; save.target = save; save.action = #selector(RuleButton.performAction); save.keyEquivalent = "s"; save.keyEquivalentModifierMask = .command
         save.invoke = { [weak self] in self?.saveRule() }
-        test.title = "Preview a File…"; test.bezelStyle = .rounded; test.target = test; test.action = #selector(RuleButton.performAction); test.invoke = { [weak self] in self?.testFile() }; test.toolTip = "Recognise one inbox file and show this rule's plan. No files change or convert."
-        cancelTest.title = "Cancel Preview"; cancelTest.bezelStyle = .rounded; cancelTest.target = cancelTest; cancelTest.action = #selector(RuleButton.performAction); cancelTest.isHidden = true
+        test.title = L("Preview a File…"); test.bezelStyle = .rounded; test.target = test; test.action = #selector(RuleButton.performAction); test.invoke = { [weak self] in self?.testFile() }; test.toolTip = L("Recognise one inbox file and show this rule's plan. No files change or convert.")
+        cancelTest.title = L("Cancel Preview"); cancelTest.bezelStyle = .rounded; cancelTest.target = cancelTest; cancelTest.action = #selector(RuleButton.performAction); cancelTest.isHidden = true
         cancelTest.keyEquivalent = "\u{1b}"
         cancelTest.keyEquivalentModifierMask = []
-        cancelTest.invoke = { [weak self] in self?.cancelPreview(); self?.message.textColor = .labelColor; self?.message.stringValue = "Preview cancelled. No files changed." }
-        viewPreviewDetails.title = "View Preview Details…"; viewPreviewDetails.bezelStyle = .rounded; viewPreviewDetails.target = viewPreviewDetails; viewPreviewDetails.action = #selector(RuleButton.performAction); viewPreviewDetails.invoke = { [weak self] in self?.showPreviewDetails() }; viewPreviewDetails.isEnabled = false; viewPreviewDetails.toolTip = "Read the full plan, including output and original-file locations."
+        cancelTest.invoke = { [weak self] in self?.cancelPreview(); self?.message.textColor = .labelColor; self?.message.stringValue = L("Preview cancelled. No files changed.") }
+        viewPreviewDetails.title = L("View Preview Details…"); viewPreviewDetails.bezelStyle = .rounded; viewPreviewDetails.target = viewPreviewDetails; viewPreviewDetails.action = #selector(RuleButton.performAction); viewPreviewDetails.invoke = { [weak self] in self?.showPreviewDetails() }; viewPreviewDetails.isEnabled = false; viewPreviewDetails.toolTip = L("Read the full plan, including output and original-file locations.")
         full(horizontal([viewPreviewDetails, NSView()]), in: right)
-        existing.title = "Run Existing Files…"; existing.bezelStyle = .rounded; existing.target = existing; existing.action = #selector(RuleButton.performAction); existing.invoke = { [weak self] in self?.runExisting() }
+        existing.title = L("Run Existing Files…"); existing.bezelStyle = .rounded; existing.target = existing; existing.action = #selector(RuleButton.performAction); existing.invoke = { [weak self] in self?.runExisting() }
         let footer = horizontal([test, cancelTest, existing, NSView(), save]); full(RuleBlock(content: footer), in: right)
         for control in [enabled, recursive, acknowledge, settle, matching] as [NSControl] { control.target = self; control.action = #selector(editorControlChanged(_:)) }
         name.delegate = self
-        editingStatus.font = .systemFont(ofSize: 12); editingStatus.textColor = .labelColor; editingStatus.setAccessibilityLabel("Rule edit status")
+        editingStatus.font = .systemFont(ofSize: 12); editingStatus.textColor = .labelColor; editingStatus.setAccessibilityLabel(L("Rule edit status"))
         NSLayoutConstraint.activate([area.heightAnchor.constraint(equalTo: main.heightAnchor, constant: -112), sidebar.heightAnchor.constraint(equalTo: area.heightAnchor), right.heightAnchor.constraint(equalTo: area.heightAnchor)])
-        if let first = runtime.rules.first { selectedID = first.id; draft = first; message.stringValue = "Preview a file to check this saved flow. Edits take effect after Save Rule." }
+        if let first = runtime.rules.first { selectedID = first.id; draft = first; message.stringValue = L("Preview a file to check this saved flow. Edits take effect after Save Rule.") }
         rebuildEditor(); reloadList(); refreshStatus(); window.center()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -196,24 +196,24 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
         let popup = NSPopUpButton()
         for (title, value) in entries { popup.addItem(withTitle: title); popup.lastItem?.representedObject = value }
         if let item = popup.itemArray.first(where: { $0.representedObject as? String == selected }) { popup.select(item) }
-        else { popup.addItem(withTitle: "Unavailable: " + selected); popup.lastItem?.representedObject = selected; popup.selectItem(at: popup.numberOfItems - 1) }
+        else { popup.addItem(withTitle: L("Unavailable: ") + selected); popup.lastItem?.representedObject = selected; popup.selectItem(at: popup.numberOfItems - 1) }
         popup.target = self; popup.action = #selector(editorControlChanged(_:))
         return popup
     }
     func formatPopup(_ selected: String) -> NSPopUpButton {
         let control = popup(FormatCatalog.groups.flatMap { group in group.formats.map { (group.title + " · " + $0.uppercased(), $0) } }, selected: selected)
-        control.toolTip = "Choose a format. Preview a real file to check that this conversion is supported."
+        control.toolTip = L("Choose a format. Preview a real file to check that this conversion is supported.")
         return control
     }
     func folderRow(_ path: String, label: String, choose: @escaping (String) -> Void) -> NSView {
-        let text = uiLabel(path.isEmpty ? "Choose a folder…" : path, size: 13, color: path.isEmpty ? .secondaryLabelColor : .labelColor)
+        let text = uiLabel(path.isEmpty ? L("Choose a folder…") : path, size: 13, color: path.isEmpty ? .secondaryLabelColor : .labelColor)
         text.isSelectable = true; text.lineBreakMode = .byTruncatingMiddle; text.maximumNumberOfLines = 2; text.toolTip = path; text.setAccessibilityLabel(label + ": " + path)
-        let button = RuleButton(path.isEmpty ? "Choose Folder…" : "Change…", symbol: "folder", action: { [weak self] in
+        let button = RuleButton(path.isEmpty ? L("Choose Folder…") : L("Change…"), symbol: "folder", action: { [weak self] in
             let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true; panel.canCreateDirectories = true; panel.message = label
             if !path.isEmpty { panel.directoryURL = URL(fileURLWithPath: path) }
             if panel.runModal() == .OK, let url = panel.url { self?.gather(); choose(url.path); self?.rebuildEditor() }
         })
-        button.setAccessibilityLabel(label + " — choose folder")
+        button.setAccessibilityLabel(label + L(" — choose folder"))
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return horizontal([text, button])
     }
@@ -227,8 +227,16 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
         let piece = RulePuzzleBlock(content: contents, tone: tone)
         if let previous = body.arrangedSubviews.last as? RulePuzzleBlock { body.setCustomSpacing(-RulePuzzleGeometry.connectionOverlap, after: previous) }
         full(piece, in: body)
-        let key = title.components(separatedBy: " ").first ?? ""
-        if flowNodes[key] == nil { flowNodes[key] = piece }
+        // Block navigation is independent of the translated heading.
+        let key: String
+        switch tone {
+        case .arrival: key = "WHEN"
+        case .decision: key = "IF"
+        case .convert, .rename: key = "DO"
+        case .destination: key = "SAVE"
+        case .original: key = "AFTER"
+        }
+        if selectedID != nil && flowNodes[key] == nil { flowNodes[key] = piece }
         return piece
     }
     func rebuildEditor(resetScroll: Bool = false) {
@@ -243,12 +251,12 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
         for button in actionPaletteButtons { button.isEnabled = selectedID != nil && draft.steps.count < 8 }
         save.isEnabled = selectedID != nil; test.isEnabled = selectedID != nil && previewWorkCount == 0
         guard selectedID != nil else {
-            puzzle("Your first flow starts here", symbol: "sparkles", tone: .arrival, views: [uiLabel("Pick a template, then choose two folders. Preview a file before turning the flow on.", size: 13), horizontal([RuleButton("Audio → MP3", action: { [weak self] in self?.newRule(template: 2) }), RuleButton("Images → WebP", action: { [weak self] in self?.newRule(template: 3) }), RuleButton("Blank Flow", action: { [weak self] in self?.newRule(template: 1) })])])
-            flowSummary.stringValue = "WHEN a file arrives → IF it matches → DO your actions → SAVE a new result"
+            puzzle(L("Your first flow starts here"), symbol: "sparkles", tone: .arrival, views: [uiLabel(L("Pick a template, then choose two folders. Preview a file before turning the flow on."), size: 13), horizontal([RuleButton(L("Audio → MP3"), action: { [weak self] in self?.newRule(template: 2) }), RuleButton(L("Images → WebP"), action: { [weak self] in self?.newRule(template: 3) }), RuleButton(L("Blank Flow"), action: { [weak self] in self?.newRule(template: 1) })])])
+            flowSummary.stringValue = L("WHEN a file arrives → IF it matches → DO your actions → SAVE a new result")
             return
         }
         let revision = flowRevision
-        name.stringValue = draft.name; name.placeholderString = "Give your flow a name"; name.setAccessibilityLabel("Rule name")
+        name.stringValue = draft.name; name.placeholderString = L("Give your flow a name"); name.setAccessibilityLabel(L("Rule name"))
         name.font = .systemFont(ofSize: 16, weight: .semibold)
         enabled.state = draft.enabled ? .on : .off
         let intro = vertical([name, horizontal([enabled, NSView()]), editingStatus]); intro.spacing = 7
@@ -256,22 +264,22 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
         recursive.state = draft.recursive ? .on : .off
         settle.removeAllItems()
         let intervals = Array(Set([2.0, 3, 5, 10, 30, 60, 120, draft.settleSeconds].filter { $0.isFinite && $0 >= 2 && $0 <= 120 })).sorted()
-        for value in intervals { settle.addItem(withTitle: "Wait \(value.formatted()) seconds after last change"); settle.lastItem?.representedObject = value }
+        for value in intervals { settle.addItem(withTitle: L("Wait %@ seconds after last change", value.formatted())); settle.lastItem?.representedObject = value }
         if let selected = settle.itemArray.first(where: { $0.representedObject as? Double == draft.settleSeconds }) { settle.select(selected) }
-        else { settle.addItem(withTitle: "Invalid wait: \(draft.settleSeconds)"); settle.lastItem?.representedObject = draft.settleSeconds; settle.selectItem(at: settle.numberOfItems - 1) }
-        settle.setAccessibilityLabel("Wait for the file to stop changing"); settle.toolTip = "The wait starts over whenever a file changes, allowing incoming copies to settle before conversion."
-        let options = RuleButton(showsArrivalOptions ? "Hide Arrival Options" : "Arrival Options…", symbol: "slider.horizontal.3", action: { [weak self] in
+        else { settle.addItem(withTitle: L("Invalid wait: %@", String(draft.settleSeconds))); settle.lastItem?.representedObject = draft.settleSeconds; settle.selectItem(at: settle.numberOfItems - 1) }
+        settle.setAccessibilityLabel(L("Wait for the file to stop changing")); settle.toolTip = L("The wait starts over whenever a file changes, allowing incoming copies to settle before conversion.")
+        let options = RuleButton(showsArrivalOptions ? L("Hide Arrival Options") : L("Arrival Options…"), symbol: "slider.horizontal.3", action: { [weak self] in
             guard let self, self.flowRevision == revision else { return }; self.gather(); self.showsArrivalOptions.toggle(); self.rebuildEditor()
         })
-        var arrival: [NSView] = [folderRow(draft.inputFolder, label: "Watch this inbox", choose: { [weak self] in self?.draft.inputFolder = $0 }), horizontal([options, NSView()])]
-        if showsArrivalOptions { arrival += [recursive, settle, uiLabel("Only new or changed arrivals run. Existing files, temporary files and links are skipped.", size: 13)] }
-        puzzle("WHEN a new file arrives", symbol: "tray.and.arrow.down.fill", tone: .arrival, views: arrival)
-        matching.removeAllItems(); matching.addItems(withTitles: ["ALL of these are true", "ANY of these is true"]); matching.selectItem(at: draft.matchAll ? 0 : 1)
-        matching.setAccessibilityLabel("Match all or any conditions"); matching.toolTip = "ALL requires every condition to match. ANY requires at least one condition to match."
+        var arrival: [NSView] = [folderRow(draft.inputFolder, label: L("Watch this inbox"), choose: { [weak self] in self?.draft.inputFolder = $0 }), horizontal([options, NSView()])]
+        if showsArrivalOptions { arrival += [recursive, settle, uiLabel(L("Only new or changed arrivals run. Existing files, temporary files and links are skipped."), size: 13)] }
+        puzzle(L("WHEN a new file arrives"), symbol: "tray.and.arrow.down.fill", tone: .arrival, views: arrival)
+        matching.removeAllItems(); matching.addItems(withTitles: [L("ALL of these are true"), L("ANY of these is true")]); matching.selectItem(at: draft.matchAll ? 0 : 1)
+        matching.setAccessibilityLabel(L("Match all or any conditions")); matching.toolTip = L("ALL requires every condition to match. ANY requires at least one condition to match.")
         var conditionViews: [NSView] = [matching]
         for (index, condition) in draft.conditions.enumerated() {
             let field = RulePopup(); for choice in MatchField.allCases { field.addItem(withTitle: choice.title); field.lastItem?.representedObject = choice.rawValue }; field.selectItem(at: MatchField.allCases.firstIndex(of: condition.field)!)
-            field.setAccessibilityLabel("Condition \(index + 1) type"); field.widthAnchor.constraint(equalToConstant: 180).isActive = true
+            field.setAccessibilityLabel(L("Condition %ld type", index + 1)); field.widthAnchor.constraint(equalToConstant: 180).isActive = true
             field.changed { [weak self, weak field] in
                 guard let self, self.flowRevision == revision, let value = field?.selectedItem?.representedObject as? String, let kind = MatchField(rawValue: value) else { return }
                 self.changeCondition(index, to: kind)
@@ -279,24 +287,24 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
             let value: NSControl
             if condition.field == .format { value = formatPopup(condition.value.lowercased()) }
             else if condition.field == .category { value = popup(FormatCatalog.groups.map { ($0.title, $0.id) }, selected: condition.value.lowercased()) }
-            else { let text = NSTextField(string: condition.value); text.placeholderString = condition.field == .nameSuffix ? "Example: .mp3" : "Type part of a filename"; text.delegate = self; text.toolTip = "Matches the filename including its extension, without case sensitivity."; value = text }
+            else { let text = NSTextField(string: condition.value); text.placeholderString = condition.field == .nameSuffix ? L("Example: .mp3") : L("Type part of a filename"); text.delegate = self; text.toolTip = L("Matches the filename including its extension, without case sensitivity."); value = text }
             value.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
             value.setContentHuggingPriority(.defaultLow, for: .horizontal)
             value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            value.setAccessibilityLabel(condition.field.title + " value"); conditions.append((condition.field, value))
+            value.setAccessibilityLabel(L("%@ value", condition.field.title)); conditions.append((condition.field, value))
             let remove = RuleButton("", symbol: "xmark", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.removeCondition(index) })
             remove.setContentHuggingPriority(.required, for: .horizontal)
-            remove.setAccessibilityLabel("Remove condition \(index + 1)"); remove.toolTip = "Remove this condition"; remove.isEnabled = draft.conditions.count > 1
+            remove.setAccessibilityLabel(L("Remove condition %ld", index + 1)); remove.toolTip = L("Remove this condition"); remove.isEnabled = draft.conditions.count > 1
             let row = horizontal([field, value, remove]); row.distribution = .fill
             conditionViews.append(row)
         }
-        let addCondition = RuleButton("Add Condition", symbol: "plus.circle", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.addCondition() }); addCondition.isEnabled = draft.conditions.count < 12
-        conditionViews += [horizontal([addCondition, NSView()]), uiLabel("Recognises file content where possible. Filename tests include the extension.", size: 13)]
-        puzzle("IF the file matches…", symbol: "arrow.triangle.branch", tone: .decision, views: conditionViews)
-        let branch = horizontal([uiLabel("↓ MATCH · run the blocks below", size: 12, weight: .semibold), NSView(), uiLabel("↳ NO MATCH · try next eligible rule", size: 12, weight: .medium)])
-        branch.toolTip = "A nonmatching file stays unchanged by this rule. The next enabled rule whose inbox contains it is tried; with no match it stays in the inbox."
-        branchStatus.font = .systemFont(ofSize: 12, weight: .medium); branchStatus.setAccessibilityLabel("Decision preview path")
-        let branchContainer = vertical([branch, uiLabel("If no rule matches, the original stays in its inbox.", size: 12), branchStatus])
+        let addCondition = RuleButton(L("Add Condition"), symbol: "plus.circle", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.addCondition() }); addCondition.isEnabled = draft.conditions.count < 12
+        conditionViews += [horizontal([addCondition, NSView()]), uiLabel(L("Recognises file content where possible. Filename tests include the extension."), size: 13)]
+        puzzle(L("IF the file matches…"), symbol: "arrow.triangle.branch", tone: .decision, views: conditionViews)
+        let branch = horizontal([uiLabel(L("↓ MATCH · run the blocks below"), size: 12, weight: .semibold), NSView(), uiLabel(L("↳ NO MATCH · try next eligible rule"), size: 12, weight: .medium)])
+        branch.toolTip = L("A nonmatching file stays unchanged by this rule. The next enabled rule whose inbox contains it is tried; with no match it stays in the inbox.")
+        branchStatus.font = .systemFont(ofSize: 12, weight: .medium); branchStatus.setAccessibilityLabel(L("Decision preview path"))
+        let branchContainer = vertical([branch, uiLabel(L("If no rule matches, the original stays in its inbox."), size: 12), branchStatus])
         branchContainer.spacing = 6
         if let decision = body.arrangedSubviews.last { body.setCustomSpacing(8, after: decision) }
         let decisionPaths = RuleBlock(content: branchContainer, allowGlass: false); full(decisionPaths, in: body); body.setCustomSpacing(8, after: decisionPaths)
@@ -304,28 +312,28 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
             let value: NSControl = step.kind == .convert ? formatPopup(step.value) : NSTextField(string: step.value)
             value.widthAnchor.constraint(greaterThanOrEqualToConstant: 140).isActive = true; value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal); value.setContentHuggingPriority(.defaultLow, for: .horizontal)
             if let text = value as? NSTextField { text.placeholderString = "{name}-{format}"; text.delegate = self }
-            value.setAccessibilityLabel(step.kind == .convert ? "Action \(index + 1) output format" : "Action \(index + 1) rename template"); steps.append((step.kind, value))
-            let up = RuleButton("", symbol: "chevron.up", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.moveStep(index, -1) }); up.isEnabled = index > 0; up.setAccessibilityLabel("Move action \(index + 1) up"); up.toolTip = "Move Up"
-            let down = RuleButton("", symbol: "chevron.down", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.moveStep(index, 1) }); down.isEnabled = index + 1 < draft.steps.count; down.setAccessibilityLabel("Move action \(index + 1) down"); down.toolTip = "Move Down"
-            let remove = RuleButton("", symbol: "xmark", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.removeStep(index) }); remove.isEnabled = draft.steps.count > 1; remove.setAccessibilityLabel("Remove action \(index + 1)"); remove.toolTip = "Remove Action"
+            value.setAccessibilityLabel(step.kind == .convert ? L("Action %ld output format", index + 1) : L("Action %ld rename template", index + 1)); steps.append((step.kind, value))
+            let up = RuleButton("", symbol: "chevron.up", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.moveStep(index, -1) }); up.isEnabled = index > 0; up.setAccessibilityLabel(L("Move action %ld up", index + 1)); up.toolTip = L("Move Up")
+            let down = RuleButton("", symbol: "chevron.down", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.moveStep(index, 1) }); down.isEnabled = index + 1 < draft.steps.count; down.setAccessibilityLabel(L("Move action %ld down", index + 1)); down.toolTip = L("Move Down")
+            let remove = RuleButton("", symbol: "xmark", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.removeStep(index) }); remove.isEnabled = draft.steps.count > 1; remove.setAccessibilityLabel(L("Remove action %ld", index + 1)); remove.toolTip = L("Remove Action")
             for button in [up, down, remove] { button.setContentHuggingPriority(.required, for: .horizontal) }
-            let example = uiLabel("", size: 12, color: .secondaryLabelColor); example.setAccessibilityLabel("Action \(index + 1) filename example"); exampleLabels.append(example)
-            let hint = step.kind == .rename ? "Output name only. Use {name}, {format}, {date}; extension is added automatically." : "Preview a real file to check compatibility. Actions run from top to bottom."
+            let example = uiLabel("", size: 12, color: .secondaryLabelColor); example.setAccessibilityLabel(L("Action %ld filename example", index + 1)); exampleLabels.append(example)
+            let hint = step.kind == .rename ? L("Output name only. Use {name}, {format}, {date}; extension is added automatically.") : L("Preview a real file to check compatibility. Actions run from top to bottom.")
             let row = horizontal([RuleDragHandle(token: dragToken(index)), value, up, down, remove]); row.distribution = .fill
-            let piece = puzzle("DO \(index + 1) · " + (step.kind == .convert ? "Convert to" : "Rename the output"), symbol: step.kind == .convert ? "arrow.triangle.2.circlepath" : "pencil", tone: step.kind == .convert ? .convert : .rename, views: [row, example, uiLabel(hint, size: 13)])
+            let piece = puzzle(L("DO %ld · %@", index + 1, step.kind == .convert ? L("Convert to") : L("Rename the output")), symbol: step.kind == .convert ? "arrow.triangle.2.circlepath" : "pencil", tone: step.kind == .convert ? .convert : .rename, views: [row, example, uiLabel(hint, size: 13)])
             piece.acceptsDrop = { [weak self] token in guard let self, self.flowRevision == revision else { return false }; return self.acceptActionDrag(token) }
             piece.drop = { [weak self] token, below in guard let self, self.flowRevision == revision else { return false }; return self.dropAction(token, at: index, below: below) }
         }
-        puzzle("SAVE the result in…", symbol: "folder.fill", tone: .destination, views: [folderRow(draft.destination, label: "Save converted results here", choose: { [weak self] in self?.draft.destination = $0 }), uiLabel("Use a folder outside watched inboxes. Existing names get a numbered suffix.", size: 13)])
-        policy.removeAllItems(); for (title, value) in [("Keep original in inbox", "keep"), ("Move original to archive", "archive"), ("Send original to Trash", "trash")] { policy.addItem(withTitle: title); policy.lastItem?.representedObject = value }; policy.selectItem(at: OriginalPolicy.allCases.firstIndex(of: draft.originalPolicy)!)
-        policy.setAccessibilityLabel("Original file after successful output")
+        puzzle(L("SAVE the result in…"), symbol: "folder.fill", tone: .destination, views: [folderRow(draft.destination, label: L("Save converted results here"), choose: { [weak self] in self?.draft.destination = $0 }), uiLabel(L("Use a folder outside watched inboxes. Existing names get a numbered suffix."), size: 13)])
+        policy.removeAllItems(); for (title, value) in [(L("Keep original in inbox"), "keep"), (L("Move original to archive"), "archive"), (L("Send original to Trash"), "trash")] { policy.addItem(withTitle: title); policy.lastItem?.representedObject = value }; policy.selectItem(at: OriginalPolicy.allCases.firstIndex(of: draft.originalPolicy)!)
+        policy.setAccessibilityLabel(L("Original file after successful output"))
         policy.changed { [weak self] in guard let self, self.flowRevision == revision else { return }; self.gather(); self.rebuildEditor() }
         acknowledge.state = draft.acknowledgedRemoval ? .on : .off
         var originalViews: [NSView] = [policy]
-        if draft.originalPolicy == .archive { originalViews.append(folderRow(draft.archiveFolder, label: "Archive originals here", choose: { [weak self] in self?.draft.archiveFolder = $0 })) }
+        if draft.originalPolicy == .archive { originalViews.append(folderRow(draft.archiveFolder, label: L("Archive originals here"), choose: { [weak self] in self?.draft.archiveFolder = $0 })) }
         if draft.originalPolicy != .keep { originalViews.append(acknowledge) }
-        originalViews.append(uiLabel("Only after the output is saved. Failures keep the original. Documents and geospatial files must use Keep.", size: 13))
-        puzzle("AFTER SUCCESS · the original", symbol: "shield.checkered", tone: .original, views: originalViews)
+        originalViews.append(uiLabel(L("Only after the output is saved. Failures keep the original. Documents and geospatial files must use Keep."), size: 13))
+        puzzle(L("AFTER SUCCESS · the original"), symbol: "shield.checkered", tone: .original, views: originalViews)
         for button in navigationButtons { button.isEnabled = flowNodes[button.identifier?.rawValue ?? ""] != nil }
         refreshEditingStatus(); refreshFlowSummary()
         window?.contentView?.layoutSubtreeIfNeeded()
@@ -368,11 +376,13 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     }
     func refreshFlowSummary() {
         guard selectedID != nil else { return }
-        let inbox = draft.inputFolder.isEmpty ? "Choose inbox" : URL(fileURLWithPath: draft.inputFolder).lastPathComponent
-        let output = draft.destination.isEmpty ? "Choose output folder" : URL(fileURLWithPath: draft.destination).lastPathComponent
-        flowSummary.stringValue = "\(inbox) → match \(draft.matchAll ? "all" : "any") \(draft.conditions.count) condition(s) → \(draft.steps.count) action(s) → \(output) · original \(draft.originalPolicy == .keep ? "kept" : draft.originalPolicy == .archive ? "archived" : "sent to Trash")"
+        let inbox = draft.inputFolder.isEmpty ? L("Choose inbox") : URL(fileURLWithPath: draft.inputFolder).lastPathComponent
+        let output = draft.destination.isEmpty ? L("Choose output folder") : URL(fileURLWithPath: draft.destination).lastPathComponent
+        let match = draft.matchAll ? L("match all %ld condition(s)", draft.conditions.count) : L("match any %ld condition(s)", draft.conditions.count)
+        let policyText = draft.originalPolicy == .keep ? L("original kept") : draft.originalPolicy == .archive ? L("original archived") : L("original sent to Trash")
+        flowSummary.stringValue = L("%@ → %@ → %ld action(s) → %@ · %@", inbox, match, draft.steps.count, output, policyText)
         let names = RuleFlowExample.names(draft)
-        for (index, label) in exampleLabels.enumerated() where names.indices.contains(index) { label.stringValue = "Illustration using " + RuleFlowExample.inputFormat(draft).uppercased() + " input → " + names[index]; label.toolTip = "Illustration only. Preview a real file for its recognised format and actual plan." }
+        for (index, label) in exampleLabels.enumerated() where names.indices.contains(index) { label.stringValue = L("Illustration using %@ input → %@", RuleFlowExample.inputFormat(draft).uppercased(), names[index]); label.toolTip = L("Illustration only. Preview a real file for its recognised format and actual plan.") }
     }
     func jumpToBlock(_ key: String) {
         guard let node = flowNodes[key], let canvas = editorScroll.documentView else { return }
@@ -388,16 +398,16 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
         draft.steps = steps.map { kind, control in .init(kind: kind, value: controlValue(control)) }
         draft.originalPolicy = OriginalPolicy(rawValue: policy.selectedItem?.representedObject as? String ?? "keep") ?? .keep
         draft.acknowledgedRemoval = acknowledge.state == .on
-        if let detailsRule, detailsRule != draft { invalidatePreviewDetails(); message.textColor = .labelColor; message.stringValue = "The rule changed. Preview again to see a current plan. No files changed." }
+        if let detailsRule, detailsRule != draft { invalidatePreviewDetails(); message.textColor = .labelColor; message.stringValue = L("The rule changed. Preview again to see a current plan. No files changed.") }
         refreshEditingStatus(); refreshFlowSummary()
     }
     func refreshEditingStatus() {
         guard let saved = runtime.rules.first(where: { $0.id == selectedID }) else { editingStatus.stringValue = ""; return }
-        editingStatus.stringValue = saved != draft ? "Unsaved changes. Preview uses your edits; watching uses saved rules until you save." : (saved.enabled ? (runtime.paused ? "Saved rule is enabled, but watching is paused. Resume All when ready." : "Saved rule is enabled. Only new or changed arrivals run automatically.") : "Saved draft is off. Enable and Save Rule to start watching.")
+        editingStatus.stringValue = saved != draft ? L("Unsaved changes. Preview uses your edits; watching uses saved rules until you save.") : (saved.enabled ? (runtime.paused ? L("Saved rule is enabled, but watching is paused. Resume All when ready.") : L("Saved rule is enabled. Only new or changed arrivals run automatically.")) : L("Saved draft is off. Enable and Save Rule to start watching."))
     }
     @objc func editorControlChanged(_ sender: NSControl) { gather(); cancelPreview() }
     func controlTextDidChange(_ notification: Notification) { gather(); cancelPreview() }
-    func invalidatePreviewDetails() { previewDetails = nil; detailsRule = nil; viewPreviewDetails.isEnabled = false; previewDetailsWindow?.close(); previewDetailsWindow = nil; branchStatus.stringValue = "Preview a file to see which path it takes."; branchStatus.textColor = .labelColor }
+    func invalidatePreviewDetails() { previewDetails = nil; detailsRule = nil; viewPreviewDetails.isEnabled = false; previewDetailsWindow?.close(); previewDetailsWindow = nil; branchStatus.stringValue = L("Preview a file to see which path it takes."); branchStatus.textColor = .labelColor }
     func showPreviewDetails() {
         gather()
         guard let previewDetails, detailsRule == draft, selectedID == draft.id else { invalidatePreviewDetails(); return }
@@ -406,8 +416,8 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     }
     func showActivityDetails(_ event: AutomationActivity) {
         activityDetailsWindow?.close()
-        let text = "File: \(event.file)\nRule: \(event.rule)\nDate: \(event.date.formatted(date: .long, time: .standard))\n\n\(event.message)" + (event.output.map { "\n\nOutput: " + $0 } ?? "")
-        activityDetailsWindow = RulePreviewDetails(text: text, windowTitle: "Activity Details — UltraConvert", heading: "Recorded folder-rule result · read only", accessibilityLabel: "Complete folder-rule activity result and file locations")
+        let text = L("File: %@\nRule: %@\nDate: %@\n\n%@", event.file, event.rule, event.date.formatted(date: .long, time: .standard), event.message) + (event.output.map { L("\n\nOutput: ") + $0 } ?? "")
+        activityDetailsWindow = RulePreviewDetails(text: text, windowTitle: L("Activity Details — UltraConvert"), heading: L("Recorded folder-rule result · read only"), accessibilityLabel: L("Complete folder-rule activity result and file locations"))
         if let panel = activityDetailsWindow?.window { InterfaceMotion.present(panel) }
     }
     private func textValue(_ field: NSTextField) -> String { field.currentEditor()?.string ?? field.stringValue }
@@ -415,23 +425,23 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     @discardableResult func saveRule() -> Bool {
         gather(); guard let index = runtime.rules.firstIndex(where: { $0.id == selectedID }) else { return false }
         var next = runtime.rules; next[index] = draft
-        do { try runtime.save(next); cancelPreview(); message.textColor = .labelColor; message.stringValue = draft.enabled ? (runtime.paused ? "Saved, but folder rules are paused. Review the watcher status, then choose Resume All when ready." : "Saved and watching. Only new or changed files arriving from now on will run.") : "Draft saved. Turn on Enable this rule, then save to start watching."; reloadList(); return true }
+        do { try runtime.save(next); cancelPreview(); message.textColor = .labelColor; message.stringValue = draft.enabled ? (runtime.paused ? L("Saved, but folder rules are paused. Review the watcher status, then choose Resume All when ready.") : L("Saved and watching. Only new or changed files arriving from now on will run.")) : L("Draft saved. Turn on Enable this rule, then save to start watching."); reloadList(); return true }
         catch { message.textColor = .labelColor; message.stringValue = error.localizedDescription; return false }
     }
     func newRule(template: Int) {
         guard (1...4).contains(template), mayDiscard() else { return }
         var rule = WatchRule()
         if template > 1 {
-            let choice = [("Audio → MP3", "audio", "mp3"), ("Images → WebP", "image", "webp"), ("Data → YAML", "config", "yaml")][template - 2]
+            let choice = [(L("Audio → MP3"), "audio", "mp3"), (L("Images → WebP"), "image", "webp"), (L("Data → YAML"), "config", "yaml")][template - 2]
             rule.name = choice.0; rule.conditions = [.init(field: .category, value: choice.1)]; rule.steps = [.init(kind: .convert, value: choice.2)]
         }
-        do { try runtime.save(runtime.rules + [rule]); selectedID = rule.id; draft = rule; rebuildEditor(resetScroll: true); reloadList(); message.stringValue = "Choose an inbox and a separate output folder. Preview a file before enabling." }
+        do { try runtime.save(runtime.rules + [rule]); selectedID = rule.id; draft = rule; rebuildEditor(resetScroll: true); reloadList(); message.stringValue = L("Choose an inbox and a separate output folder. Preview a file before enabling.") }
         catch { message.stringValue = error.localizedDescription }
     }
     func mayDiscard() -> Bool {
         gather()
         guard let saved = runtime.rules.first(where: { $0.id == selectedID }), saved != draft else { return true }
-        let alert = NSAlert(); alert.messageText = "Save changes to this rule?"; alert.informativeText = "Saved changes take effect before you continue."; alert.addButton(withTitle: "Save Changes"); alert.addButton(withTitle: "Keep Editing"); alert.addButton(withTitle: "Discard Changes")
+        let alert = NSAlert(); alert.messageText = L("Save changes to this rule?"); alert.informativeText = L("Saved changes take effect before you continue."); alert.addButton(withTitle: L("Save Changes")); alert.addButton(withTitle: L("Keep Editing")); alert.addButton(withTitle: L("Discard Changes"))
         alert.buttons[1].keyEquivalent = "\u{1b}"
         alert.buttons[1].keyEquivalentModifierMask = []
         return resolveUnsavedChanges(alert.runModal())
@@ -444,18 +454,18 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     func resolveUnsavedChanges(_ choice: NSApplication.ModalResponse) -> Bool {
         if choice == .alertFirstButtonReturn { return saveRule() }
         guard choice == .alertThirdButtonReturn, let saved = runtime.rules.first(where: { $0.id == selectedID }) else { return false }
-        draft = saved; rebuildEditor(); message.textColor = .labelColor; message.stringValue = "Changes discarded. The saved rule was restored."; return true
+        draft = saved; rebuildEditor(); message.textColor = .labelColor; message.stringValue = L("Changes discarded. The saved rule was restored."); return true
     }
     func duplicate() {
         guard selectedID != nil, mayDiscard() else { return }
-        var rule = draft; rule.id = UUID(); rule.name = String((rule.name + " copy").prefix(100)); rule.enabled = false
+        var rule = draft; rule.id = UUID(); rule.name = String((rule.name + L(" copy")).prefix(100)); rule.enabled = false
         do { try runtime.save(runtime.rules + [rule]); selectedID = rule.id; draft = rule; rebuildEditor(resetScroll: true); reloadList() } catch { message.stringValue = error.localizedDescription }
     }
     func remove() {
         guard let id = selectedID else { return }
-        let alert = NSAlert(); alert.messageText = "Remove this folder rule?"; alert.informativeText = "This removes its configuration and stops its queued work. Files and completed results are kept."; alert.addButton(withTitle: "Cancel"); alert.addButton(withTitle: "Remove Rule")
+        let alert = NSAlert(); alert.messageText = L("Remove this folder rule?"); alert.informativeText = L("This removes its configuration and stops its queued work. Files and completed results are kept."); alert.addButton(withTitle: L("Cancel")); alert.addButton(withTitle: L("Remove Rule"))
         guard alert.runModal() == .alertSecondButtonReturn else { return }
-        do { try runtime.save(runtime.rules.filter { $0.id != id }); selectedID = runtime.rules.first?.id; draft = runtime.rules.first ?? WatchRule(); rebuildEditor(); reloadList(); message.stringValue = "Rule removed. Files and completed results were kept." } catch { message.stringValue = error.localizedDescription }
+        do { try runtime.save(runtime.rules.filter { $0.id != id }); selectedID = runtime.rules.first?.id; draft = runtime.rules.first ?? WatchRule(); rebuildEditor(); reloadList(); message.stringValue = L("Rule removed. Files and completed results were kept.") } catch { message.stringValue = error.localizedDescription }
     }
     func reorder(_ delta: Int) {
         guard mayDiscard(), let index = runtime.rules.firstIndex(where: { $0.id == selectedID }), runtime.rules.indices.contains(index + delta) else { return }
@@ -466,7 +476,7 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     func testFile() {
         gather(); cancelPreview(); let rule = draft
         do { try rule.validate(roots: runtime.enabledRules.map(\.inputFolder) + [rule.inputFolder]) } catch { message.stringValue = error.localizedDescription; return }
-        let panel = NSOpenPanel(); panel.canChooseFiles = true; panel.canChooseDirectories = false; panel.allowsMultipleSelection = false; panel.allowedContentTypes = []; panel.allowsOtherFileTypes = true; panel.message = "Preview this rule on an inbox file. No files will change or convert."; panel.directoryURL = URL(fileURLWithPath: rule.inputFolder)
+        let panel = NSOpenPanel(); panel.canChooseFiles = true; panel.canChooseDirectories = false; panel.allowsMultipleSelection = false; panel.allowedContentTypes = []; panel.allowsOtherFileTypes = true; panel.message = L("Preview this rule on an inbox file. No files will change or convert."); panel.directoryURL = URL(fileURLWithPath: rule.inputFolder)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         startPreview(url, rule: rule)
     }
@@ -475,45 +485,50 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
         previewCancellation?.cancel(); previewCancellation = nil; previewID = nil
         invalidatePreviewDetails()
         test.isEnabled = selectedID != nil && previewWorkCount == 0; test.isHidden = false; cancelTest.isHidden = true
-        if wasRunning || hadDetails { message.textColor = .labelColor; message.stringValue = "The rule changed or its preview was closed. Preview again to see a current plan." }
+        if wasRunning || hadDetails { message.textColor = .labelColor; message.stringValue = L("The rule changed or its preview was closed. Preview again to see a current plan.") }
     }
     func startPreview(_ url: URL, rule: WatchRule) {
-        guard previewWorkCount == 0 else { message.stringValue = "The previous preview is finishing. Try again when Preview a File becomes available."; return }
+        guard previewWorkCount == 0 else { message.stringValue = L("The previous preview is finishing. Try again when Preview a File becomes available."); return }
         cancelPreview()
         let id = UUID(), cancellation = AutomationCancellation(); previewID = id; previewCancellation = cancellation
         previewWorkCount += 1
-        test.isEnabled = false; test.isHidden = true; cancelTest.isHidden = false; message.textColor = .labelColor; message.stringValue = "Checking \(url.lastPathComponent) and building a read-only plan…"
+        test.isEnabled = false; test.isHidden = true; cancelTest.isHidden = false; message.textColor = .labelColor; message.stringValue = L("Checking %@ and building a read-only plan…", url.lastPathComponent)
         let factory = runtime.engine, scratch = runtime.store.url("Staging")
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let text: String, failed: Bool
-            do { text = try AutomationPipeline(engine: factory(), scratch: scratch).preview(url, rule: rule, cancellation: cancellation); failed = false } catch { text = error.localizedDescription; failed = true }
+            let text: String, failed: Bool, summary: String?
+            do {
+                let plan = try AutomationPipeline(engine: factory(), scratch: scratch).previewPlan(url, rule: rule, cancellation: cancellation)
+                text = plan.details
+                summary = plan.matchSummary
+                failed = false
+            } catch { text = error.localizedDescription; summary = nil; failed = true }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.previewWorkCount -= 1; self.test.isEnabled = self.selectedID != nil && self.previewWorkCount == 0
                 defer { self.onPreviewFinished?() }
                 guard self.previewID == id else { return }
                 self.gather(); self.previewID = nil; self.previewCancellation = nil; self.test.isHidden = false; self.cancelTest.isHidden = true
-                guard self.selectedID == rule.id, self.draft == rule else { self.invalidatePreviewDetails(); self.message.textColor = .labelColor; self.message.stringValue = "The rule changed during its preview. Preview again to see a current plan. No files changed."; return }
+                guard self.selectedID == rule.id, self.draft == rule else { self.invalidatePreviewDetails(); self.message.textColor = .labelColor; self.message.stringValue = L("The rule changed during its preview. Preview again to see a current plan. No files changed."); return }
                 self.previewDetails = text; self.detailsRule = rule; self.viewPreviewDetails.isEnabled = true
-                self.branchStatus.stringValue = failed ? "Preview needs attention · read the result below." : text.hasPrefix("No match") ? "↳ NO MATCH · this rule leaves the file unchanged." : "↓ MATCH · follow the action blocks, then save the output."
+                self.branchStatus.stringValue = failed ? L("Preview needs attention · read the result below.") : summary == nil ? L("↳ NO MATCH · this rule leaves the file unchanged.") : L("↓ MATCH · follow the action blocks, then save the output.")
                 self.branchStatus.textColor = .labelColor
                 self.message.textColor = .labelColor
                 if failed { self.message.stringValue = String(text.prefix(240)) + (text.count > 240 ? "…" : "") }
-                else if text.hasPrefix("No match") { self.message.stringValue = "No match for this rule. Other eligible enabled rules may match.\nNo files changed. Open Preview Details for the recognised format and full paths." }
-                else {
-                    let lines = text.components(separatedBy: "\n")
-                    self.message.stringValue = lines.filter { $0.hasPrefix("Detected:") || $0.hasPrefix("Planned output:") }.joined(separator: "\n") + "\nNo files changed. Open Preview Details for the full plan and original-file action."
+                else if let summary {
+                    self.message.stringValue = summary + L("\nNo files changed. Open Preview Details for the full plan and original-file action.")
+                } else {
+                    self.message.stringValue = L("No match for this rule. Other eligible enabled rules may match.\nNo files changed. Open Preview Details for the recognised format and full paths.")
                 }
                 self.message.toolTip = text
             }
         }
     }
     func runExisting() {
-        guard !runtime.enabledRules.isEmpty, !runtime.paused else { message.stringValue = "Enable and save a rule first, then resume watching."; return }
-        let alert = NSAlert(); alert.messageText = "Run enabled rules on existing files?"; alert.informativeText = "This adds files until the waiting queue reaches 1,000. Files already queued or running are skipped; files not yet handled this watching session come first. Completed files may run again on a later request. Saved original-file actions also apply. Normal watching only handles new or changed arrivals."; alert.addButton(withTitle: "Cancel"); alert.addButton(withTitle: "Run Existing Files")
+        guard !runtime.enabledRules.isEmpty, !runtime.paused else { message.stringValue = L("Enable and save a rule first, then resume watching."); return }
+        let alert = NSAlert(); alert.messageText = L("Run enabled rules on existing files?"); alert.informativeText = L("This adds files until the waiting queue reaches 1,000. Files already queued or running are skipped; files not yet handled this watching session come first. Completed files may run again on a later request. Saved original-file actions also apply. Normal watching only handles new or changed arrivals."); alert.addButton(withTitle: L("Cancel")); alert.addButton(withTitle: L("Run Existing Files"))
         if alert.runModal() == .alertSecondButtonReturn {
-            if let count = runtime.runExisting() { message.stringValue = count == 0 ? "No additional files queued. The waiting queue may be full, or all inbox files are already queued or running." : "Queued \(count) additional existing file(s) using saved rules." }
-            else { message.stringValue = "The watcher is busy scanning or paused. Wait for it to be ready, then try again." }
+            if let count = runtime.runExisting() { message.stringValue = count == 0 ? L("No additional files queued. The waiting queue may be full, or all inbox files are already queued or running.") : L("Queued %ld additional existing file(s) using saved rules.", count) }
+            else { message.stringValue = L("The watcher is busy scanning or paused. Wait for it to be ready, then try again.") }
         }
     }
     @objc func changeTab(_ sender: NSSegmentedControl) {
@@ -524,9 +539,9 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
         else { InterfaceMotion.reveal(editorScroll) }
     }
     func refreshStatus() {
-        stateLabel.stringValue = runtime.status; pause.title = runtime.paused ? "Resume All" : "Pause All"; pause.isEnabled = !runtime.enabledRules.isEmpty
+        stateLabel.stringValue = runtime.status; pause.title = runtime.paused ? L("Resume All") : L("Pause All"); pause.isEnabled = !runtime.enabledRules.isEmpty
         existing.isEnabled = runtime.canRunExisting
-        existing.toolTip = runtime.enabledRules.isEmpty ? "Enable and save a rule first. This action uses saved enabled rules." : (runtime.paused ? "Resume watching before running existing files." : (!runtime.canRunExisting ? "The watcher is still scanning. Wait until it is ready." : "Adds inbox files up to the 1,000-file waiting limit using saved rules. Skips queued/running files and prioritises files not handled this watching session. Original-file actions apply."))
+        existing.toolTip = runtime.enabledRules.isEmpty ? L("Enable and save a rule first. This action uses saved enabled rules.") : (runtime.paused ? L("Resume watching before running existing files.") : (!runtime.canRunExisting ? L("The watcher is still scanning. Wait until it is ready.") : L("Adds inbox files up to the 1,000-file waiting limit using saved rules. Skips queued/running files and prioritises files not handled this watching session. Original-file actions apply.")))
         refreshEditingStatus()
         if !activityScroll.isHidden { refreshActivity() }
     }
@@ -564,7 +579,7 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     func windowWillClose(_ notification: Notification) { cancelPreview(); onClose?() }
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !reloadingList, notification.object as? NSTableView === table, runtime.rules.indices.contains(table.selectedRow), runtime.rules[table.selectedRow].id != selectedID else { return }
-        selectedID = runtime.rules[table.selectedRow].id; draft = runtime.rules[table.selectedRow]; rebuildEditor(resetScroll: true); reloadList(); message.stringValue = "Edit blocks, preview a file, then save. Changes take effect after saving."
+        selectedID = runtime.rules[table.selectedRow].id; draft = runtime.rules[table.selectedRow]; rebuildEditor(resetScroll: true); reloadList(); message.stringValue = L("Edit blocks, preview a file, then save. Changes take effect after saving.")
     }
 }
 
@@ -605,8 +620,8 @@ final class RuleListCell: NSTableCellView {
         }
     }
     func configure(_ rule: WatchRule) {
-        title.stringValue = rule.name; status.stringValue = rule.enabled ? "Enabled" : "Draft · off"
-        setAccessibilityLabel(rule.name + ", " + (rule.enabled ? "enabled" : "disabled")); refreshTextColor()
+        title.stringValue = rule.name; status.stringValue = rule.enabled ? L("Enabled") : L("Draft · off")
+        setAccessibilityLabel(rule.name + ", " + (rule.enabled ? L("enabled") : L("disabled"))); refreshTextColor()
     }
 }
 
@@ -616,10 +631,10 @@ final class RulePreviewDetails: NSWindowController {
     let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 640, height: 300))
     let scroll = NSScrollView()
     let done: RuleButton
-    init(text plan: String, windowTitle: String = "Rule Preview Details — UltraConvert", heading: String = "Read-only preview · no files changed", accessibilityLabel: String = "Complete rule preview, destination and original-file actions") {
+    init(text plan: String, windowTitle: String = L("Rule Preview Details — UltraConvert"), heading: String = L("Read-only preview · no files changed"), accessibilityLabel: String = L("Complete rule preview, destination and original-file actions")) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 440), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = windowTitle; window.minSize = NSSize(width: 540, height: 320); window.isReleasedWhenClosed = false
-        done = RuleButton("Done", action: { [weak window] in window?.performClose(nil) }); done.keyEquivalent = "\u{1b}"; done.keyEquivalentModifierMask = []
+        done = RuleButton(L("Done"), action: { [weak window] in window?.performClose(nil) }); done.keyEquivalent = "\u{1b}"; done.keyEquivalentModifierMask = []
         super.init(window: window)
         let title = uiLabel(heading, size: 15, weight: .semibold)
         let content = window.contentView!
@@ -655,8 +670,8 @@ final class ActivityCell: NSTableCellView {
         title.font = .systemFont(ofSize: 13, weight: .semibold); title.lineBreakMode = .byTruncatingMiddle
         details.font = .systemFont(ofSize: 13); details.textColor = .secondaryLabelColor; details.maximumNumberOfLines = 3; details.isSelectable = true
         let text = NSStackView(views: [title, details]); text.orientation = .vertical; text.alignment = .leading; text.spacing = 4
-        reveal.title = "Reveal"; reveal.bezelStyle = .rounded; reveal.target = reveal; reveal.action = #selector(RuleButton.performAction)
-        detailsButton.title = "Details…"; detailsButton.bezelStyle = .rounded; detailsButton.target = detailsButton; detailsButton.action = #selector(RuleButton.performAction)
+        reveal.title = L("Reveal"); reveal.bezelStyle = .rounded; reveal.target = reveal; reveal.action = #selector(RuleButton.performAction)
+        detailsButton.title = L("Details…"); detailsButton.bezelStyle = .rounded; detailsButton.target = detailsButton; detailsButton.action = #selector(RuleButton.performAction)
         let actions = NSStackView(views: [detailsButton, reveal]); actions.orientation = .vertical; actions.alignment = .leading; actions.spacing = 6
         for button in [detailsButton, reveal] { button.widthAnchor.constraint(equalTo: actions.widthAnchor).isActive = true }
         text.translatesAutoresizingMaskIntoConstraints = false; actions.translatesAutoresizingMaskIntoConstraints = false
@@ -675,13 +690,13 @@ final class ActivityCell: NSTableCellView {
     }
     required init?(coder: NSCoder) { fatalError() }
     func configure(_ event: AutomationActivity?) {
-        guard let event else { title.stringValue = "No files processed yet"; details.stringValue = "Preview a rule, then add a new inbox file. Activity keeps the last 200 results on this Mac."; details.toolTip = details.stringValue; reveal.isHidden = true; reveal.invoke = {}; detailsButton.isHidden = true; detailsButton.invoke = {}; setAccessibilityLabel(title.stringValue); return }
+        guard let event else { title.stringValue = L("No files processed yet"); details.stringValue = L("Preview a rule, then add a new inbox file. Activity keeps the last 200 results on this Mac."); details.toolTip = details.stringValue; reveal.isHidden = true; reveal.invoke = {}; detailsButton.isHidden = true; detailsButton.invoke = {}; setAccessibilityLabel(title.stringValue); return }
         title.stringValue = event.file
         let date = Self.timestamp.string(from: event.date)
         details.stringValue = event.rule + " · " + date + "\n" + event.message; details.toolTip = event.message
-        reveal.isHidden = event.output == nil; reveal.setAccessibilityLabel("Reveal output for " + event.file)
+        reveal.isHidden = event.output == nil; reveal.setAccessibilityLabel(L("Reveal output for ") + event.file)
         reveal.invoke = { if let output = event.output { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: output)]) } }
-        detailsButton.isHidden = false; detailsButton.setAccessibilityLabel("View activity details for " + event.file)
+        detailsButton.isHidden = false; detailsButton.setAccessibilityLabel(L("View activity details for ") + event.file)
         detailsButton.invoke = { [weak self] in self?.onDetails?(event) }
         setAccessibilityLabel(event.file + ", " + event.message)
     }

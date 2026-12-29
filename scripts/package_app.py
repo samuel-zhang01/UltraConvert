@@ -21,6 +21,45 @@ def conversion_sources():
     return sorted([*(ROOT / "src").glob("*.py"), ROOT / "src/policy.xml"])
 
 
+def localized_resources():
+    """Produce the same string tables for a source install and the signed build."""
+
+    def unique(items):
+        mapping = dict(items)
+        if len(mapping) != len(items):
+            raise ValueError("Duplicate translation key")
+        return mapping
+
+    french = json.loads(
+        (ROOT / "assets/locales/fr.json").read_text(encoding="utf-8"), object_pairs_hook=unique
+    )
+    # A mismatched format directive is unsafe for Foundation's variadic formatter.
+    directives = re.compile(r"%(?:ld|@|%|.)|%$", re.DOTALL)
+    for key, translation in french.items():
+        tokens = directives.findall(key)
+        if (
+            not isinstance(translation, str)
+            or not translation.strip()
+            or any(token not in ("%ld", "%@", "%%") for token in tokens)
+            or tokens != directives.findall(translation)
+        ):
+            raise ValueError(f"Invalid French translation or format placeholders for {key!r}")
+    menu = {}
+    for service in format_services():
+        label = service["NSMenuItem"]["default"]
+        if service["NSUserData"] == "choose":
+            menu[label] = "Convertir ici avec UltraConvert — Choisir le format…"
+        else:
+            menu[label] = label.replace("Convert to ", "Convertir en ").replace(" with ", " avec ")
+    resources = {}
+    for table, translations in (("Localizable", french), ("ServicesMenu", menu)):
+        for language, values in (("en", {key: key for key in translations}), ("fr", translations)):
+            resources[f"{language}.lproj/{table}.strings"] = plistlib.dumps(
+                values, fmt=plistlib.FMT_BINARY
+            )
+    return resources
+
+
 def run(args):
     subprocess.run(list(map(str, args)), check=True)
 
@@ -81,6 +120,7 @@ def native_provenance(architecture=None):
         ROOT / "LICENSE",
         ROOT / "assets/UltraConvert.icns",
         ROOT / "assets/logo.png",
+        ROOT / "assets/locales/fr.json",
         ROOT / "install.py",
         ROOT / "uninstall.py",
         *(
@@ -167,6 +207,7 @@ def build_app(destination, sign_identity=None, architecture=None, update_test_co
         "CFBundleIdentifier": "local.ultraconvert",
         "CFBundleName": "UltraConvert",
         "CFBundleDisplayName": "UltraConvert",
+        "CFBundleDevelopmentRegion": "en",
         "CFBundleExecutable": "UltraConvert",
         "CFBundlePackageType": "APPL",
         "CFBundleVersion": version,
@@ -201,6 +242,10 @@ def build_app(destination, sign_identity=None, architecture=None, update_test_co
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     (contents / "Resources/UltraConvert.icns").write_bytes(icon.read_bytes())
     (contents / "Resources/LICENSE").write_bytes((ROOT / "LICENSE").read_bytes())
+    for relative, payload in localized_resources().items():
+        resource = contents / "Resources" / relative
+        resource.parent.mkdir(exist_ok=True)
+        resource.write_bytes(payload)
     source = contents / "Resources/Source"
     source.mkdir()
     for path in conversion_sources():
@@ -369,6 +414,10 @@ def validate_update_payload(app):
     }
     if any(info.get(key) != value for key, value in expected.items()):
         raise RuntimeError("App update security configuration does not match this release")
+    for relative, payload in localized_resources().items():
+        sealed = contents / "Resources" / relative
+        if sealed.is_symlink() or not sealed.is_file() or sealed.read_bytes() != payload:
+            raise RuntimeError("Sealed language resources do not match this release")
     for path in conversion_sources():
         sealed = contents / "Resources/Source" / path.name
         if sealed.is_symlink() or not sealed.is_file() or sealed.read_bytes() != path.read_bytes():

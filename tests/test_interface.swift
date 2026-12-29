@@ -17,6 +17,11 @@ struct InterfaceSmoke {
         defer { preferences.removePersistentDomain(forName: domain) }
         let app = ConverterApp(preferences: preferences)
         app.buildInterface()
+        let initialStatus = app.status.stringValue
+        for invalid in ["1e100", "-1", "0", "1.25", "1001"] {
+            app.handleEvents(Data("{\"event\":\"file\",\"completed\":\(invalid),\"total\":1000}\n".utf8))
+        }
+        precondition(app.status.stringValue == initialStatus && app.outcomes.isEmpty)
         precondition(app.window.contentMinSize == NSSize(width: 760, height: 570))
         precondition(app.fileTable.numberOfRows == 0)
         precondition(app.saveReports.state == .on)
@@ -276,6 +281,11 @@ struct InterfaceSmoke {
         app.flushOutcomeChanges()
         precondition(app.queueReloadCount == reloads + 1 && app.changedRows.isEmpty)
         precondition(app.progress.doubleValue == 1)
+        app.busy = true
+        app.cancelConversion()
+        app.handleEvents(Data(#"{"event":"file","completed":1,"total":2,"result":{"path":"/tmp/late","success":true,"target":"png"}}"#.utf8) + Data([10]))
+        precondition(app.status.stringValue == "Cancelling…" && app.outcomes["/tmp/late"]?.failed == false)
+        app.busy = false
         app.resultURL = URL(fileURLWithPath: "/tmp")
         app.publishedURLs = []
         let resultsItem = NSMenuItem(title: "Show Results", action: #selector(app.showResults), keyEquivalent: "")
