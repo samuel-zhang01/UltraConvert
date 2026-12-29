@@ -16,6 +16,23 @@ import sparkle
 from package_app import build_app, developer_id_identity
 
 
+def fixture_config(support):
+    return {
+        "CFBundleIdentifier": "local.ultraconvert.update-qa",
+        "CFBundleDisplayName": "UltraConvert Update Test",
+        # macOS can advertise a discovered bundle before it has ever launched.
+        # Override production declarations for both copies before signing.
+        "NSServices": [],
+        "CFBundleDocumentTypes": [],
+        "CFBundleVersion": "1.7.99",
+        "CFBundleShortVersionString": "1.7.99",
+        "UCUpdateTestSupport": str(support),
+        "SUFeedURL": "http://localhost:8768/appcast.xml",
+        "SUEnableAutomaticChecks": False,
+        "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
+    }
+
+
 def prepare(output, identity):
     output = output.resolve()
     if output.exists():
@@ -25,16 +42,7 @@ def prepare(output, identity):
     support.mkdir()
     engine = Path.home() / "Library/Application Support/UltraConvert/.venv"
     (support / ".venv").symlink_to(engine, target_is_directory=True)
-    config = {
-        "CFBundleIdentifier": "local.ultraconvert.update-qa",
-        "CFBundleDisplayName": "UltraConvert Update Test",
-        "CFBundleVersion": "1.7.99",
-        "CFBundleShortVersionString": "1.7.99",
-        "UCUpdateTestSupport": str(support),
-        "SUFeedURL": "http://localhost:8768/appcast.xml",
-        "SUEnableAutomaticChecks": False,
-        "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
-    }
+    config = fixture_config(support)
     installed = build_app(output / "installed", sign_identity=identity, update_test_config=config)
     candidate = output / "candidate/UltraConvert.app"
     shutil.copytree(installed, candidate, symlinks=True)

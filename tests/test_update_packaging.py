@@ -10,10 +10,22 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import build_updates
+import package_app
+import prepare_update_test
 import sparkle
 
 
 class UpdatePackagingTests(unittest.TestCase):
+    def test_update_fixture_cannot_duplicate_finder_actions(self):
+        services = package_app.format_services()
+        self.assertTrue(services)
+        info = {"NSServices": services, "CFBundleDocumentTypes": [{"CFBundleTypeRole": "Viewer"}]}
+        info.update(prepare_update_test.fixture_config(Path("/tmp/support")))
+        self.assertEqual(info["CFBundleIdentifier"], "local.ultraconvert.update-qa")
+        self.assertEqual(info["NSServices"], [])
+        self.assertEqual(info["CFBundleDocumentTypes"], [])
+        self.assertEqual(package_app.format_services(), services)
+
     def test_changed_cached_dependency_is_rejected_before_extraction(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
