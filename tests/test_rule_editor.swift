@@ -17,7 +17,7 @@ final class RuleEditorFixtureEngine: AutomationEngine {
         try cancellation.check(); conversions += 1
         guard file.targets.contains(format) else { throw AutomationIssue("Incompatible editor fixture") }
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        let output = staging.appendingPathComponent("result." + format)
+        let output = staging.appendingPathComponent("result." + FormatCatalog.outputExtension(format))
         try Data(contentsOf: file.url).write(to: output)
         return output
     }
