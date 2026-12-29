@@ -1,0 +1,197 @@
+{
+  "version": "2.2.0",
+  "source_commit": "c3fba7789cafffa66bcc158a97f6a23c4cb60deb",
+  "native_source_fingerprint": "a0efb4312d34556c8c6e967b7a265de4adc41165c7dbc95116638c05de5016ee",
+  "native_inputs_matched": 45,
+  "test_execution": "Directly on the maintainer Mac",
+  "github_hosted_runner_used": false,
+  "source_checks": [
+    "Ruff lint and format",
+    "Bandit",
+    "pip-audit"
+  ],
+  "test_platform": "macOS 27.3.1 arm64",
+  "native_pipeline_python_tests": 169,
+  "additional_homebrew_source_collection_update_and_workflow_tests": 50,
+  "generated_routes_passed": 942,
+  "public_seed_routes_passed": 942,
+  "format_count": 62,
+  "edge_cases_passed": 17,
+  "localization": {
+    "strings_per_language": 886,
+    "services_per_language": 7,
+    "bundle_selection": {
+      "en": "en",
+      "fr": "fr",
+      "fr_CA": "fr",
+      "de": "en"
+    },
+    "converter_sizes_in_points": [
+      [
+        760,
+        570
+      ],
+      [
+        880,
+        750
+      ]
+    ],
+    "saved_rule_identifiers_preserved": true
+  },
+  "installed_app_mixed_conversions": 12,
+  "reports_on_and_off": true,
+  "originals_and_previous_results_unchanged": true,
+  "keep_converting_default_verified": true,
+  "homebrew_tap_commit": "7b8486a5145fb840892067964ba01ba0c3949094",
+  "homebrew_upgrade": {
+    "from": "2.1.0",
+    "to": "2.2.0",
+    "runtime_test_passed": true,
+    "app_relaunched": true,
+    "preferences_preserved": true,
+    "saved_rule_data_unchanged": true,
+    "setup_checks_passed": 10,
+    "registered_app_copies_after_test_copy_cleanup": 1,
+    "installed_services_after_test_copy_cleanup": 7,
+    "automator_actions": 2,
+    "installed_guide_topic_actions_checked": 4,
+    "open_selection_reopened_and_verified": true,
+    "installed_app_verified_current_against_public_feed": true
+  },
+  "public_guide_image_and_example_files_matched": 31,
+  "guide_examples_run": [
+    "webp",
+    "opus",
+    "yaml"
+  ],
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "intel_hardware_tested": false,
+  "app_notarized": true,
+  "dmg_notarized": false,
+  "gatekeeper_accepted_installed_app": true,
+  "live_signed_update_feed_matched_release": true,
+  "refinements": {
+    "appkit_stress_cases": [
+      {
+        "converted": 1000,
+        "failed": 0,
+        "accounted_for": 1000
+      },
+      {
+        "converted": 1,
+        "failed": 999,
+        "accounted_for": 1000
+      }
+    ],
+    "image_estimates_matching_saved_bytes": 10,
+    "image_targets": [
+      "avif",
+      "heic",
+      "jpeg",
+      "jpg",
+      "webp"
+    ],
+    "watcher_checks_with_audio_engine": 389,
+    "rule_pipeline_examples": 9,
+    "isolated_updater": {
+      "signed": true,
+      "feed": "local",
+      "from": "2.1.99",
+      "to": "2.2.0",
+      "app_relaunched": true,
+      "preserved": [
+        "two pending inputs",
+        "formats",
+        "quality choices",
+        "destination mode",
+        "sample rule"
+      ],
+      "newest_version_confirmed": true
+    },
+    "report_search_and_escape_in_english_and_french": true,
+    "performance": {
+      "fixture": "Synthetic runs on one Mac, measuring 1,000 items. Timings in milliseconds, excluding real file conversions and drawing. Measurement noise applies.",
+      "queue_event_ingestion_median_of_nine": {
+        "before": 27.352,
+        "after": 17.564
+      },
+      "queue_row_preparation_median_of_nine": {
+        "before": 137.132,
+        "after": 137.352
+      },
+      "watcher_queue_32_rules_median_of_three": {
+        "before": 1239.563,
+        "after": 5.152
+      },
+      "watcher_recursive_scan_median_of_nine": {
+        "before": 113.97,
+        "after": 8.6
+      }
+    },
+    "selected_native_assertions_by_suite": {
+      "folder_automation": 387,
+      "rule_editor": 498,
+      "update_policy": 37,
+      "startup": 285,
+      "settings": 655,
+      "quality": 187,
+      "reports": 68
+    },
+    "native_app_engine_round_trip": true
+  },
+  "limits": [
+    "The updater exercise used isolated signed test builds and a local feed. The public release was installed with Homebrew.",
+    "The two 1,000-file queues used synthetic JSON files. The failed case deliberately included 999 invalid inputs.",
+    "Measurements use example inputs on a single Mac. Estimates and processing times depend on files and hardware.",
+    "Representative conversion samples cannot cover every codec or document.",
+    "The Homebrew test upgraded an existing installation on Apple Silicon.",
+    "No physical French keyboard, full spoken VoiceOver walkthrough, moderated novice study or Intel hardware run.",
+    "Service checks covered bundle resources and the macOS registry. Finder visibility depends on user settings."
+  ],
+  "release_url": "https://github.com/samuel-zhang01/UltraConvert/releases/tag/v2.2.0",
+  "assets": [
+    {
+      "name": "RELEASE-METADATA.json",
+      "bytes": 1023,
+      "sha256": "c48ff9b65d94aa469621bf8f94707a1a735c083529d8121eac67c12600b0c36c"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "bytes": 587,
+      "sha256": "e8a42ce98734aa385b187f00473a3c2bf3f159e0dc568a622d2242e94f88c94c"
+    },
+    {
+      "name": "UltraConvert-2.2.0-macos-universal.dmg",
+      "bytes": 13883844,
+      "sha256": "1220f1d730525daa5b62f43bbe6f1c620c1fe4be3caee3446fcf183adae2afa8"
+    },
+    {
+      "name": "UltraConvert-2.2.0-macos-universal.zip",
+      "bytes": 12342317,
+      "sha256": "1a1cb626caf14d510e738c60ac4fd7b7689fe6beced6559a6a2479f572bf22a4"
+    },
+    {
+      "name": "UltraConvert-2.2.0-source.tar.gz",
+      "bytes": 9079184,
+      "sha256": "7f4db3adf907b2215c287ffda17224f4593725a01b8df67f754a9c7ea83910e2"
+    },
+    {
+      "name": "UltraConvert-2.2.0-update-macos-universal.zip",
+      "bytes": 3051709,
+      "sha256": "e7be124f5cec535637d81defec9d9025bb24fc30df697b9f8192afce2322ed2b"
+    },
+    {
+      "name": "appcast.xml",
+      "bytes": 1523,
+      "sha256": "4a62f22d7bf5b517a0a2f054a1e1f1b8343936cdc8666cbbb85ea51250c95b0b"
+    }
+  ],
+  "download_checks": {
+    "dmg_signature_and_integrity": true,
+    "matching_app_entries_across_both_zip_archives": 300,
+    "matching_regular_files_across_export_download_and_installation": 112
+  }
+}

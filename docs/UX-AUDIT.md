@@ -19,6 +19,8 @@ In an active window, ⌘F opened search, Next Issue selected the next failure, t
 
 The review used Apple Silicon. It did not include a physical French keyboard, a spoken VoiceOver walkthrough, Intel hardware or a moderated user study.
 
+The [2.2.0 verification record](../evidence/releases/2.2.0.json) covers both 942-pair conversion checks, two 1,000-file queues, the isolated signed update, all seven public downloads and the Homebrew upgrade. The installed app opened all four Getting Started topics and confirmed that 2.2.0 was current on the public feed.
+
 # UltraConvert 2.1.0 interface review
 
 Four independent reviewers graded the app, onboarding, localization and illustrated guides. Each reviewed changes against the same criteria it had used on the previous pass. The release goal was at least 9.5 out of 10 in each area. These are heuristic judgements based on the code, local tests and captured native windows. They do not measure real novice task success.
