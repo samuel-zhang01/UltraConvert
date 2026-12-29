@@ -215,6 +215,7 @@ import AppKit
 
         let preview = ConverterApp(preferences: isolated)
         preview.buildInterface()
+        preview.files = ["/nonexistent/preview.mkv"]
         preview.infos = [["path": "/nonexistent/preview.mkv", "format": "mkv", "category": "video", "error": NSNull(), "targets": ["mp4"], "duration": 60.0]]
         preview.buildSelectors()
         let previewQuality = preview.qualityControls["video"]!
@@ -228,7 +229,7 @@ import AppKit
                 previewQuality.revealEstimate()
                 let document = preview.formatsScroll.documentView!
                 let visible = preview.formatsScroll.documentVisibleRect
-                for view in [previewQuality.sampleButton, previewQuality.estimate] as [NSView] {
+                for view in [previewQuality.videoButton, previewQuality.sampleButton, previewQuality.estimate] as [NSView] {
                     // AppKit buttons include invisible bezel outsets beyond
                     // their alignment rect; measure the visible control.
                     let rect = view.convert(view.alignmentRect(forFrame: view.bounds), to: document)
@@ -241,6 +242,134 @@ import AppKit
                 expect(previewQuality.sampleButton.bounds.width >= previewQuality.sampleButton.intrinsicContentSize.width)
             }
         }
+
+        // The same queue-only draft drives the preview and final encode.
+        // Video settings also work independently of custom quality.
+        let defaults = VideoOptions()
+        let alternate = VideoOptions(codec: .hevc, size: .hd, rate: .standard, speed: .slow, audio: .mute)
+        let flags = ["--video-codec", "hevc", "--video-size", "720", "--video-speed", "slow",
+                     "--video-fps", "30", "--video-audio", "mute"]
+        for target in ["mp4", "mov", "m4v", "mkv"] {
+            expect(defaults.arguments(for: target).isEmpty && alternate.arguments(for: target) == flags)
+            video.target = target; video.refresh()
+            expect(!video.videoButton.isHidden && video.videoButton.isEnabled)
+        }
+        for target in ["webm", "mp3", "mxf", "gif", "jpeg"] {
+            expect(alternate.arguments(for: target).isEmpty)
+            video.videoOptions = alternate; video.target = target; video.refresh()
+            expect(video.videoButton.isHidden && video.videoSummary.isHidden && video.videoOptions == defaults)
+        }
+        expect(control.videoButton.isHidden && image.videoButton.isHidden)
+        expect(previewQuality.videoButton.accessibilityLabel() == "Video options for MP4")
+        expect(previewQuality.videoSummary.isHidden)
+        let previousKey = previewQuality.estimateKey!
+        let previousMeasurement = previewQuality.sampleResult
+        let previousEstimate = previewQuality.estimate.stringValue
+        preview.window.setFrameOrigin(NSPoint(x: -12_000, y: -12_000))
+        preview.window.orderFront(nil)
+        func waitUntil(_ condition: () -> Bool) -> Bool {
+            let end = Date().addingTimeInterval(3)
+            while !condition(), Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+            return condition()
+        }
+        func openVideoSheet() -> VideoOptionsSheet {
+            previewQuality.editVideoOptions()
+            let sheet = previewQuality.videoSheet!
+            previewQuality.editVideoOptions()
+            expect(previewQuality.videoSheet === sheet)
+            expect(waitUntil { sheet.window?.sheetParent === preview.window })
+            return sheet
+        }
+        func press(_ button: NSButton) {
+            expect(button.sendAction(button.action!, to: button.target))
+            expect(waitUntil { previewQuality.videoSheet == nil && preview.window.attachedSheet == nil })
+        }
+        preview.startUpdater()
+        let options = openVideoSheet()
+        expect(preview.editingVideo && !preview.canConvert)
+        expect(preview.updater.blockedReason()?.contains("Video Options") == true)
+        expect(!preview.receiveOpenFiles(["/nonexistent/incoming.mkv"]))
+        preview.appendFiles(["/nonexistent/incoming.mkv"])
+        expect(preview.files == ["/nonexistent/preview.mkv"] && !preview.busy)
+        expect(options.draft == defaults && !options.reset.isEnabled)
+        expect(options.cancel.keyEquivalent == "\u{1b}" && options.window?.defaultButtonCell === options.apply.cell)
+        for popup in [options.codec, options.size, options.rate, options.speed, options.audio] {
+            expect(popup.accessibilityLabel()?.isEmpty == false && popup.accessibilityHelp()?.isEmpty == false)
+        }
+        options.codec.selectItem(at: 1); options.size.selectItem(at: 2)
+        options.rate.selectItem(at: 3); options.speed.selectItem(at: 3)
+        options.audio.selectItem(at: 1)
+        expect(options.audio.sendAction(options.audio.action!, to: options.audio.target))
+        expect(options.reset.isEnabled && options.audio.accessibilityHelp()?.contains("no sound") == true)
+        expect(options.draft == alternate && previewQuality.videoOptions == defaults)
+        press(options.apply)
+        expect(!preview.editingVideo && preview.canConvert)
+        expect(previewQuality.videoOptions == alternate && previewQuality.estimateKey != previousKey)
+        expect(!previewQuality.videoSummary.isHidden && previewQuality.videoSummary.stringValue.hasPrefix("No audio"))
+        expect(previewQuality.estimate.stringValue.contains("changed") && !previewQuality.estimate.stringValue.contains("12 MB"))
+        expect(previewQuality.estimateKey?.arguments == ["--estimate-video-size", "--progress", "--to", "mp4",
+                "--quality", String(previousKey.quality!)] + flags + ["--", "/nonexistent/preview.mkv"])
+        expect(preview.qualityArguments == ["--quality-video", String(previousKey.quality!)] + flags)
+        let reviewed = QueueRecovery(preview)
+        previewQuality.videoOptions = defaults
+        preview.restoreQueueDetails(reviewed)
+        expect(previewQuality.videoOptions == alternate && previewQuality.estimateKey?.videoOptions == alternate)
+        previewQuality.custom.state = .off; previewQuality.refresh()
+        expect(preview.qualityArguments == flags && !previewQuality.sampleButton.isHidden)
+        expect(previewQuality.estimateKey?.arguments == ["--estimate-video-size", "--progress", "--to", "mp4"] + flags + ["--", "/nonexistent/preview.mkv"])
+        expect(previewQuality.estimate.stringValue.contains("changed"))
+        previewQuality.sampleResult = (previewQuality.estimateKey!, "Default MP4 size")
+        previewQuality.refresh()
+        expect(!previewQuality.estimate.isHidden && previewQuality.estimate.stringValue == "Default MP4 size")
+        previewQuality.sampleResult = previousMeasurement
+        expect(!previewQuality.videoButton.isHidden && !previewQuality.videoSummary.isHidden)
+        let fresh = CompressionControl(category: "video", target: "mp4", infos: preview.infos, preferences: isolated)
+        expect(fresh.videoOptions == defaults && fresh.videoSummary.isHidden)
+        let cancelled = openVideoSheet()
+        expect(cancelled.draft == alternate)
+        expect(cancelled.reset.sendAction(cancelled.reset.action!, to: cancelled.reset.target))
+        expect(cancelled.draft == defaults && !cancelled.reset.isEnabled)
+        press(cancelled.cancel)
+        expect(previewQuality.videoOptions == alternate && preview.qualityArguments == flags)
+        previewQuality.custom.state = .on; previewQuality.refresh()
+        let reset = openVideoSheet()
+        expect(reset.reset.sendAction(reset.reset.action!, to: reset.reset.target))
+        press(reset.apply)
+        expect(previewQuality.videoSummary.isHidden && previewQuality.estimateKey == previousKey)
+        expect(previewQuality.estimate.stringValue == previousEstimate)
+        previewQuality.videoOptions = alternate
+        previewQuality.target = "mkv"; previewQuality.skipsMatchingFiles = true; previewQuality.refresh()
+        previewQuality.editVideoOptions()
+        expect(!previewQuality.videoButton.isEnabled && previewQuality.videoSheet == nil)
+        expect(!preview.qualityArguments.contains("--video-audio"))
+        previewQuality.skipsMatchingFiles = false; previewQuality.refresh()
+        expect(previewQuality.videoButton.isEnabled && preview.qualityArguments.contains("--video-audio"))
+        previewQuality.setEnabled(false)
+        expect(!previewQuality.videoButton.isEnabled)
+
+        // Reviewing the same queue preserves the options. A fresh open does
+        // not. Verify a long summary, completed footer and compact viewport.
+        previewQuality.target = "mp4"
+        preview.buildSelectors(reviewing: preview.formatRequests)
+        let retained = preview.qualityControls["video"]!
+        expect(retained.videoOptions == alternate && !retained.videoSummary.isHidden)
+        retained.videoOptions = VideoOptions(codec: .hevc, size: .uhd, rate: .high, speed: .veryfast, audio: .mute)
+        retained.sampleResult = (retained.estimateKey!, "Estimated MP4 size ≈ 500 KB\nSource: 2 MB · about 74% smaller.\nSampled 1 s. Actual size may vary.")
+        retained.refresh()
+        preview.window.setContentSize(NSSize(width: 760, height: 570))
+        preview.summary.stringValue = "Originals retained. No conversion report saved."
+        preview.reveal.isHidden = false
+        preview.refreshPresentation()
+        preview.ensureEstimateVisible()
+        let viewport = preview.formatsScroll.documentVisibleRect.insetBy(dx: -1, dy: -1)
+        for view in [preview.selectors["video"]!, retained.videoSummary, retained.estimate] as [NSView] {
+            let rect = view.convert(view.alignmentRect(forFrame: view.bounds), to: preview.formatsScroll.documentView)
+            expect(viewport.contains(rect))
+        }
+        expect(retained.formatAdvice?.isHidden == true && retained.videoButton.accessibilityHelp()?.contains("MP4") == true)
+        preview.buildSelectors()
+        expect(preview.qualityControls["video"]?.videoOptions == defaults && preview.formatExplanations["video"]?.isHidden == false)
+        preview.window.orderOut(nil)
 
         // A real event loop is essential here: static layout tests skip the
         // production animation path and cannot catch a late animated scroll
@@ -329,6 +458,13 @@ import AppKit
                     // the owner's system accessibility preference.
                     InterfaceMotion.reveal(audio.adjustment, reduceMotion: false)
                     InterfaceMotion.reveal(audio.estimate, reduceMotion: false)
+                    InterfaceMotion.transition(scroll, reduceMotion: false)
+                    expect(scroll.layer?.animation(forKey: InterfaceMotion.transitionKey) is CATransition)
+                    InterfaceMotion.transition(scroll, reduceMotion: false)
+                    expect(scroll.layer?.animation(forKey: InterfaceMotion.transitionKey) == nil)
+                    InterfaceMotion.transition(scroll, reduceMotion: false)
+                    InterfaceMotion.transition(scroll, reduceMotion: true)
+                    expect(scroll.layer?.animation(forKey: InterfaceMotion.transitionKey) == nil)
                     let fade = audio.adjustment.layer?.animation(forKey: InterfaceMotion.revealKey)
                     expect(fade != nil)
                     InterfaceMotion.reveal(audio.adjustment, reduceMotion: false)

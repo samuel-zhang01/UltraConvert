@@ -3,7 +3,7 @@ import AppKit
 final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
     var window: NSWindow!
     let stack = NSStackView()
-    let status = NSTextField(wrappingLabelWithString: L("Drop files or add them to get started."))
+    let status = NSTextField(wrappingLabelWithString: L("Files are converted locally on this Mac."))
     let summary = NSTextField(wrappingLabelWithString: "")
     let progress = NSProgressIndicator()
     let choose = NSButton(title: L("Add Files…"), target: nil, action: nil)
@@ -32,11 +32,12 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     let fileTable = QueueTable()
     let queueScroll = NSScrollView()
     let queueSurface = FileDropView()
+    let queueActions = NSStackView()
     var queueEmpty: NSView = NSView()
     var formatEmpty = NSStackView()
     var formatPlaceholder: NSView = NSView()
     let formatsScroll = NSScrollView()
-    let formatHint = NSTextField(wrappingLabelWithString: L("Choose files first"))
+    let formatHint = NSTextField(wrappingLabelWithString: L("Available formats"))
     let removeFilesButton = NSButton(title: L("Remove Selected"), target: nil, action: nil)
     let clearFilesButton = NSButton(title: L("Clear Queue"), target: nil, action: nil)
     let retryButton = NSButton(title: L("Retry Failed"), target: nil, action: nil)
@@ -52,6 +53,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     var rowByPath: [String: Int] = [:]
     var changedRows = IndexSet()
     var outcomeRefresh: DispatchWorkItem?
+    var pendingProgress: (completed: Int, total: Int, name: String)?
     var queueReloadCount = 0
     var presetFormat: String?
     // Unavailable choices must be resolved per group, including after a
@@ -62,7 +64,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     }
     var readyCount = 0
     var showingPlan = false
-    var canConvert: Bool { !busy && readyCount > 0 && !selectors.isEmpty && pendingFormats.isEmpty && reviewedFormats.count == selectors.count }
+    var editingVideo: Bool { qualityControls["video"]?.videoSheet != nil }
+    var canConvert: Bool { !busy && !editingVideo && readyCount > 0 && !selectors.isEmpty && pendingFormats.isEmpty && reviewedFormats.count == selectors.count }
     var phase = BatchPhase.empty { didSet { refreshPresentation() } }
     var selectors: [String: NSPopUpButton] = [:]
     var formatExplanations: [String: NSTextField] = [:]
@@ -96,6 +99,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     var automation: FolderAutomation?
     var automationError: String?
     var rulesController: FolderRulesWindow?
+    let queuePresenter = QueuePresenter()
+    let showQueue = NSButton(checkboxWithTitle: L("Show progress outside UltraConvert"), target: nil, action: nil)
     var watcherStatusItem: NSStatusItem?
     var minimizedStartup = false
     var formatPicker: FormatPicker?
@@ -212,6 +217,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         let resumeReview = args.isEmpty && restoringUpdate
         let restoredFormats = preferences.dictionary(forKey: "updateRestoreFormats") as? [String: String] ?? [:]
         preferences.removeObject(forKey: "updateRestoreFormats")
+        let restoredVideo = takeUpdateVideoOptions(restoring: resumeReview ? restoredFormats["video"] : nil)
         if resumeReview { args = restored.filter { FileManager.default.fileExists(atPath: $0) } }
         outputURL = defaultFolder()
         if let path = preferences.string(forKey: "updateRestoreDestination"), FileManager.default.fileExists(atPath: path) { outputURL = URL(fileURLWithPath: path) }
@@ -225,7 +231,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
         startFolderAutomation()
         applyStartupPresentation(launchedAtLogin: launchedAtLogin, hasFiles: !args.isEmpty || !files.isEmpty || !pendingFiles.isEmpty, restoringUpdate: restoringUpdate)
-        if !args.isEmpty { loadFiles(args, reviewing: resumeReview ? restoredFormats : [:]) }
+        if !args.isEmpty { loadFiles(args, reviewing: resumeReview ? restoredFormats : [:], restoredVideo: restoredVideo) }
         else if !files.isEmpty { loadFiles(files) }
         startUpdater()
         DispatchQueue.main.async { [weak self] in if let self, self.shouldOfferGettingStarted { self.showQuickStart() } }
@@ -238,6 +244,10 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     }
 
     func receiveOpenFiles(_ filenames: [String]) -> Bool {
+        guard !editingVideo else {
+            status.stringValue = L("Finish editing video options before adding files.")
+            return false
+        }
         guard !filenames.isEmpty else { return false }
         if busy {
             // An incoming open must not dismiss the previous batch’s results or retry list.
@@ -293,6 +303,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         if panel.runModal() == .OK, let url = panel.url {
             outputURL = url
             here = false
+            planEditedAfterConversion()
             refreshDestination()
             return true
         }
@@ -329,7 +340,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         saveDefault.isEnabled = !busy && custom
     }
 
-    @objc func reportOptionChanged() { refreshDestination() }
+    @objc func queueOptionChanged() { preferences.set(showQueue.state == .off, forKey: "hideQueueProgress") }
+    @objc func reportOptionChanged() { planEditedAfterConversion(); refreshDestination() }
 
     @objc func locationChanged() {
         guard !busy else { return }
@@ -338,6 +350,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         case 1: here = false; outputURL = defaultFolder()
         default: pickDestination()
         }
+        if location.indexOfSelectedItem < 2 { planEditedAfterConversion() }
         refreshDestination()
     }
 
@@ -366,6 +379,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     @objc func convertToFolder() { guard canUseConversionMenu else { return }; if chooseFolder() { convertFiles() } }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if editingVideo { return false }
         if menuItem.action == #selector(checkForUpdates) { return updater.canCheck }
         if menuItem.action == #selector(contextConvert(_:)) {
             guard !busy, !selectedQueuePaths.isEmpty, let target = menuItem.representedObject as? String, FormatCatalog.all.contains(target) else { return false }
@@ -499,6 +513,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         jobs.isEnabled = !value
         skipSame.isEnabled = !value
         openAfter.isEnabled = !value
+        showQueue.isEnabled = !value
         saveReports.isEnabled = !value
         saveDefault.isEnabled = !value && !saveDefault.isHidden
         refreshPresentation()
@@ -558,7 +573,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
     }
 
-    func loadFiles(_ selected: [String], restoring recovery: QueueRecovery? = nil, reviewing review: [String: String] = [:]) {
+    func loadFiles(_ selected: [String], restoring recovery: QueueRecovery? = nil, reviewing review: [String: String] = [:], restoredVideo: VideoOptions? = nil) {
+        guard !editingVideo else { return }
         guard !busy else { queuePendingFiles(selected); return }
         let selected = uniquePaths(selected)
         guard selected.count <= 1000 else { status.stringValue = L("Select at most 1,000 files per batch."); return }
@@ -616,14 +632,15 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             }
             self.files = self.infos.compactMap { $0["path"] as? String }
             self.presetFormat = request
-            self.buildSelectors(reviewing: recovery?.formatRequests ?? review)
+            self.buildSelectors(reviewing: recovery?.formatRequests ?? review, restoredVideo: restoredVideo)
         }
     }
 
     // Match the quick navigation menu to the vertical order of the cards.
-    static let categoryOrder = ["image", "document", "video", "audio", "geo", "config"]
+    static let categoryOrder = ["image", "document", "video", "audio", "geo", "config", "pdf"]
 
-    func buildSelectors(reviewing review: [String: String] = [:]) {
+    func buildSelectors(reviewing review: [String: String] = [:], restoredVideo: VideoOptions? = nil) {
+        let previousVideo = qualityControls["video"]
         flushQualityPreferences()
         formats.arrangedSubviews.forEach { formats.removeArrangedSubview($0); $0.removeFromSuperview() }
         selectors.removeAll(); formatExplanations.removeAll(); qualityControls.removeAll()
@@ -633,7 +650,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
         pendingFormats = [:]
         let remembered = preferences.dictionary(forKey: "formats") as? [String: String] ?? [:]
-        let defaults = ["image": "png", "geo": "gpkg", "document": "docx", "audio": "flac", "video": "mp4", "config": "json"]
+        let defaults = ["image": "png", "geo": "gpkg", "document": "docx", "audio": "flac", "video": "mp4", "config": "json", "pdf": "png"]
         for key in Self.categoryOrder {
             guard let items = groups[key], let initial = items.first?["targets"] as? [String] else { continue }
             var allowed = Set(initial)
@@ -658,11 +675,18 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             row.orientation = .vertical; row.alignment = .leading; row.spacing = 6
             heading.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true
             popup.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.42).isActive = true
-            let advice = uiLabel(FormatCatalog.advice(popup.selectedItem?.representedObject as? String ?? "", surround: items.contains { ($0["channels"] as? Int ?? 0) > 2 }), size: 13, color: .labelColor)
+            let advice = uiLabel(FormatCatalog.advice(popup.selectedItem?.representedObject as? String ?? "", surround: items.contains { ($0["channels"] as? Int ?? 0) > 2 }, fromPDF: key == "pdf"), size: 13, color: .labelColor)
             advice.isSelectable = true; advice.setAccessibilityLabel(L("Format advice for %@", group.title))
             row.addArrangedSubview(advice); advice.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true; formatExplanations[key] = advice
             if ["audio", "video", "image"].contains(key) {
                 let quality = CompressionControl(category: key, target: popup.selectedItem?.representedObject as? String ?? "", infos: items, preferences: preferences)
+                if key == "video", review[key] == quality.target, presetFormat == nil {
+                    if let restoredVideo { quality.videoOptions = restoredVideo }
+                    else if let previousVideo, previousVideo.target == quality.target { quality.videoOptions = previousVideo.activeVideoOptions }
+                }
+                quality.videoEditingFinished = { [weak self] in self?.updater.workDidFinish() }
+                quality.formatAdvice = advice
+                quality.onPlanEdited = { [weak self] in self?.planEditedAfterConversion() }
                 quality.estimateAction = { [weak self] in self?.estimateSize($0) }
                 quality.skipsMatchingFiles = skipSame.state == .on
                 quality.refresh()
@@ -725,9 +749,13 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         if saveReports.state == .off { args.append("--no-report") }
         args += qualityArguments
         args += sourceCRSArguments
+        if showQueue.state == .on {
+            queuePresenter.start(total: files.count) { [weak self] in self?.refreshMenuBar(progressOnly: true) }
+        }
         launch(args + ["--"] + files) { code, output, error in
             defer { self.finishManualWork() }
             review.remove()
+            self.queuePresenter.stop()
             self.setBusy(false)
             self.failedPaths = self.files.filter { self.outcomes[$0]?.failed == true }
             self.flushOutcomeChanges()
@@ -784,6 +812,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                     : ResultMessages.localized(String(error.suffix(1200)))
             }
             self.refreshPresentation()
+            self.ensureEstimateVisible()
             self.announceBatchOutcome(reportWarning: reportWarning)
         }
     }
@@ -815,18 +844,29 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
            let fraction = event["fraction"] as? Double, fraction.isFinite, (0...0.99).contains(fraction) {
             progress.stopAnimation(nil); progress.isIndeterminate = false
             progress.doubleValue = max(progress.doubleValue, fraction)
+            queuePresenter.advance(fraction: progress.doubleValue)
             status.stringValue = L("Encoding video/audio… %ld%%", Int(progress.doubleValue * 100))
         }
         if event["event"] as? String == "file", let completed = event["completed"] as? Int,
            let total = event["total"] as? Int, (1...1000).contains(total), (1...total).contains(completed) {
-            progress.stopAnimation(nil); progress.isIndeterminate = false
-            progress.doubleValue = Double(completed) / Double(total)
             let result = event["result"] as? [String: Any] ?? [:]
             updateOutcome(result)
+            // Store every outcome, but draw only the newest counter and name
+            // alongside the existing row refresh. Show the first event at once.
+            pendingProgress = (completed, total, result["name"] as? String ?? L("file"))
+            if completed == 1 || completed == total { displayPendingProgress() }
             scheduleOutcomeRefresh()
-            if !busy || cancel.isEnabled {
-                status.stringValue = L("%ld of %ld processed · %@", completed, total, result["name"] as? String ?? L("file"))
-            }
+        }
+    }
+
+    func displayPendingProgress() {
+        guard let event = pendingProgress else { return }
+        pendingProgress = nil
+        if progress.isIndeterminate { progress.stopAnimation(nil); progress.isIndeterminate = false }
+        progress.doubleValue = Double(event.completed) / Double(event.total)
+        if event.total == queuePresenter.current?.total { queuePresenter.advance(processed: event.completed) }
+        if !busy || cancel.isEnabled {
+            status.stringValue = L("%ld of %ld processed · %@", event.completed, event.total, event.name)
         }
     }
 
@@ -891,6 +931,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         return .terminateNow
     }
     func applicationWillTerminate(_ notification: Notification) {
+        queuePresenter.stop()
         flushQualityPreferences()
     }
     var sourceCRSArguments: [String] {

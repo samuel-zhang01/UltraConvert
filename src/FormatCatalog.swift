@@ -12,9 +12,10 @@ enum FormatCatalog {
         .init(id: "audio", title: L("Audio"), symbol: "waveform", formats: ["mp3", "wav", "flac", "aac", "m4a", "ogg", "wma", "aiff", "alac", "opus", "ape", "wv"]),
         .init(id: "video", title: L("Video"), symbol: "film", formats: ["mp4", "mov", "webm", "mkv", "avi", "gif", "m4v", "3gp", "flv", "ts", "mts", "m2ts", "wmv", "ogv", "mpg", "mpeg", "mxf", "vob"]),
         .init(id: "image", title: L("Images"), symbol: "photo", formats: ["png", "jpg", "jpeg", "heic", "webp", "tiff", "bmp", "ico", "icns", "avif"]),
-        .init(id: "document", title: L("Documents"), symbol: "doc.text", formats: ["docx", "odt", "rtf", "md", "html", "tex", "epub", "mobi", "azw3"]),
+        .init(id: "document", title: L("Documents"), symbol: "doc.text", formats: ["docx", "odt", "rtf", "md", "html", "tex", "epub", "mobi", "azw3", "txt"]),
         .init(id: "geo", title: L("Geospatial"), symbol: "map", formats: ["geojson", "gpkg", "shp", "kml", "kmz", "gpx", "gml", "wkt"]),
-        .init(id: "config", title: L("Structured data"), symbol: "curlybraces", formats: ["json", "yaml", "yml", "plist", "toml"])
+        .init(id: "config", title: L("Structured data"), symbol: "curlybraces", formats: ["json", "yaml", "yml", "plist", "toml"]),
+        .init(id: "pdf", title: "PDF", symbol: "doc.richtext", formats: ["pdf"])
     ]
     static let all = Set(groups.flatMap(\.formats))
     private static let aliases = ["jpeg": "jpg", "yml": "yaml", "mpeg": "mpg"]
@@ -25,11 +26,17 @@ enum FormatCatalog {
 
     static func targets(after format: String, hasAudio: Bool) -> Set<String> {
         guard let group = groups.first(where: { $0.formats.contains(format) }) else { return [] }
+        if group.id == "pdf" { return ["png", "jpg", "jpeg", "txt"] }
         let targets = Set(group.formats)
+        if group.id == "image" || format == "txt" { return targets.union(["pdf"]) }
         return group.id == "video" && format != "gif" && hasAudio ? targets.union(audioFormats) : targets
     }
     static func outputExtension(_ format: String) -> String { format == "alac" ? "m4a" : format }
-    static func advice(_ format: String, surround: Bool = false) -> String {
+    static func advice(_ format: String, surround: Bool = false, fromPDF: Bool = false) -> String {
+        if fromPDF {
+            let detail = format == "txt" ? L("Extract selectable text, including hidden text. Scans may need OCR.") : L("Save one image per page at 144 dpi. Multiple pages stay together in a folder.")
+            return format.uppercased() + " · " + detail
+        }
         let detail: String
         switch format {
         case "mp3": detail = L("Widely compatible audio. Smaller files with some quality loss.")
@@ -53,6 +60,8 @@ enum FormatCatalog {
         case "avi", "3gp", "flv", "wmv", "mpg", "mpeg", "vob": detail = L("Video for older devices or workflows. Check the recipient's required format.")
         case "ts", "mts", "m2ts", "mxf": detail = L("Video for camera, broadcast or transport workflows. Check codec and receiving-app requirements.")
         case "docx", "odt", "rtf": detail = L("Editable document. Review layout, fonts and formatting after conversion.")
+        case "pdf": detail = L("Create one PDF per image file or plain text file.")
+        case "txt": detail = L("Plain text without images or formatting.")
         case "md": detail = L("Markdown text for writing and version control. Complex document layout can change.")
         case "html": detail = L("Web document. Images and other companion files may be saved together.")
         case "tex": detail = L("LaTeX source for typesetting. UltraConvert does not execute TeX code.")

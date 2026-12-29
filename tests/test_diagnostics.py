@@ -21,6 +21,31 @@ class DiagnosticTests(unittest.TestCase):
         self.assertIn("Missing", result["detail"])
         self.assertEqual(result["status"], "missing")
 
+    def test_incomplete_poppler_installation(self):
+        def find(name):
+            if name == "pdftotext":
+                raise FileNotFoundError
+            return "/" + name
+
+        with (
+            patch.object(diagnostics, "tool", side_effect=find),
+            patch.object(diagnostics.subprocess, "run", return_value=SimpleNamespace(returncode=0)),
+        ):
+            result = diagnostics.probe("Poppler", diagnostics.PROBES["Poppler"])
+        self.assertEqual(result["status"], "missing")
+
+    def test_broken_renderer_disables_poppler_row(self):
+        def attempt(command, **kwargs):
+            return SimpleNamespace(returncode=1 if command[0] == "pdftocairo" else 0)
+
+        with (
+            patch.object(diagnostics, "tool", side_effect=str),
+            patch.object(diagnostics.subprocess, "run", side_effect=attempt) as launch,
+        ):
+            result = diagnostics.probe("Poppler", diagnostics.PROBES["Poppler"])
+        self.assertEqual(result["status"], "launch_failed")
+        self.assertEqual(launch.call_count, 3)
+
     def test_hung_probe_is_bounded(self):
         with (
             patch.object(diagnostics, "tool", return_value="/fixed/tool"),

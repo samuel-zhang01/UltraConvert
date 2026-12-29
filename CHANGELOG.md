@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.0 · Unreleased
+
+- Export PDF pages and selectable text, create PDFs from images or UTF-8 text and convert plain text to and from document formats. Add Poppler to setup checks.
+- Choose a video codec, resolution limit, frame-rate ceiling, encoding speed and audio for MP4, MOV, M4V and MKV. Keep video choices on retry. Estimate a single image or video at the default quality.
+- Show longer manual jobs in a Live Activity where available or the menu bar. The display omits filenames and can be disabled.
+- Click the empty queue to add files, use Return to open successful results, and switch panes with motion that respects Reduce Motion.
+- Preserve video options through the in-app update handoff. Older rules need an explicit condition before they can process PDFs or TXT files.
+- Batch queue updates, guard video edits against incoming Finder requests and protect image output paths containing percent sequences.
+
 ## 2.2.0 — 2026-12-29
 
 - Measure one image at a chosen quality before converting. Improve short-track audio estimates and video sampling. Cancel a measurement without creating a destination file.

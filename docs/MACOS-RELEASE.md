@@ -39,7 +39,7 @@ python3 scripts/build_release.py \
   --dmg
 ```
 
-Use Homebrew Python 3.14 for the packaging script. The app itself still targets macOS 13. The builder:
+Build with Xcode 27.3 or later and Homebrew Python 3.15. The app targets macOS 13. The sandboxed queue widget requires macOS 27.3. Verify both slices and nested signatures on the exported app before publishing. The builder:
 
 1. Refuses a dirty public tree or a development certificate in place of Developer ID.
 2. Compiles the requested CPU target (`native`, `arm64`, `x86_64` or `universal`), signs with a secure timestamp and Hardened Runtime, and verifies the signature. Universal builds contain both CPU slices; engines are installed separately for the user's Mac.

@@ -1,6 +1,7 @@
 brew "ffmpeg-full"
 brew "imagemagick"
 brew "pandoc"
+brew "poppler"
 brew "gdal"
 brew "mac"
 brew "python@3.14"

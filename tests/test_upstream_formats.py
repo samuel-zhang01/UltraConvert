@@ -15,6 +15,7 @@ from upstream_fixtures import MANIFEST, fetch
 SIDECARS = {"shx", "dbf", "prj"}
 DEFAULTS = {
     "image": "png",
+    "pdf": "txt",
     "video": "mp4",
     "audio": "wav",
     "config": "json",
@@ -58,6 +59,8 @@ def exercise(info, expected, refusal, output):
             seconds = info.get("duration", 0)
             if seconds >= 1 and encoded.get("duration", 0) < seconds * 0.8:
                 raise ValueError("Output duration is unexpectedly short")
+            if expected == "pdf" and "Dummy PDF file" not in path.read_text():
+                raise ValueError("The PDF lost its text")
             if expected == "azw3" and "Alice" not in path.read_text():
                 raise ValueError("The converted book lost its text")
 

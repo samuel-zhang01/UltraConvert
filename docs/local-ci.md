@@ -5,7 +5,7 @@ The maintainer disabled the project CI and release Actions workflows on
 workflow definitions are optional and must be explicitly re-enabled to run.
 
 To test directly on the Mac without dispatching an Actions run, use a
-Python 3.15 virtual environment with the project's requirements and the
+Mac with Xcode 27.3 or later and a Python 3.15 virtual environment with the project's requirements and the
 Homebrew GDAL bindings available. Run its Python with `scripts/ci_macos.py`
 from a clean checkout. The same suite runs the native, conversion, and
 recovery checks.
@@ -13,7 +13,7 @@ recovery checks.
 The native round-trip test runs the hidden Mac interface against a temporary
 copy of the packaged conversion engine, using a disposable home. It checks
 deferred relaunch state, incoming Finder requests, a changed file in a batch,
-retry, cancellation, a measured image export, and queue recovery after a
+retry with video settings, cancellation, image measurement, a PNG → PDF → PNG round trip, and queue recovery after a
 projection or attributes file changes. The relaunch callback is simulated.
 This test never downloads an app update.
 
@@ -35,7 +35,7 @@ Native CI uses the installed Python 3.15 and public conversion engines with a
 temporary virtual environment. It compiles an ad-hoc development app, creates
 Finder actions in a disposable fixture home, runs both complete generated
 format/edge suites, all maintained Swift smoke suites, the security,
-batch, installer, diagnostics, release and runtime suites, and the actual
+batch, installer, diagnostics, PDF, compression, release and runtime suites, and the actual
 setup checks against that fixture home. Native installer tests explicitly use
 the freshly built app. UI tests use unique preference domains.
 

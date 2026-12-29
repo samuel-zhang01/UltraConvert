@@ -73,7 +73,7 @@ struct BackendSmoke {
         let sealed = resources.appendingPathComponent("Source")
         try fm.createDirectory(at: sealed, withIntermediateDirectories: true)
         do { _ = try BackendPaths(contents: contents, support: support, brewPrefixes: []); preconditionFailure("Incomplete sealed source fell back to legacy code") } catch {}
-        for name in ["convert.py", "compression_profiles.py", "diagnostics.py", "runtime_tools.py", "structured.py", "geospatial.py", "guards.py", "policy.xml"] { try Data(name.utf8).write(to: sealed.appendingPathComponent(name)) }
+        for name in ["convert.py", "compression_profiles.py", "diagnostics.py", "runtime_tools.py", "structured.py", "pdf_tools.py", "geospatial.py", "guards.py", "policy.xml"] { try Data(name.utf8).write(to: sealed.appendingPathComponent(name)) }
         let sourceUpdate = try BackendPaths(contents: contents, support: support, brewPrefixes: [])
         precondition(sourceUpdate.source.path == sealed.resolvingSymlinksInPath().standardizedFileURL.path && !sourceUpdate.bundled && sourceUpdate.python == legacy.python)
         let external = Process()

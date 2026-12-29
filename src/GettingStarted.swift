@@ -82,7 +82,7 @@ final class GettingStarted: NSWindowController {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    @objc func changeTopic() { render(); InterfaceMotion.reveal(body) }
+    @objc func changeTopic() { InterfaceMotion.transition(body); render() }
     func openTopic(_ index: Int) { topics.selectedSegment = max(0, min(topics.segmentCount - 1, index)); render() }
 
     func setBusy(_ value: Bool) {
@@ -212,7 +212,7 @@ final class GettingStarted: NSWindowController {
                  L("Save beside the originals or click Choose Folder. Check the destination, then click Convert. Show Results reveals the new files in Finder."))
             disclosure.title = L("Quality, skipped files and recovery")
             card("slider.horizontal.3", L("Adjust file size"),
-                 L("Turn on Custom quality. Audio estimates update as you drag. For one image or video, click Estimate Size. Higher quality cannot restore lost detail."), in: details)
+                 L("For one image or video, click Estimate Size. Use Custom quality to adjust compression. Audio estimates update as you drag."), in: details)
             card("arrow.triangle.2.circlepath", L("If Convert is unavailable"),
                  L("Check the format for each category. If all files already match, choose a different format or turn off Skip files already in target format in Batch options."), in: details)
             card("doc.text.magnifyingglass", L("Review a partial batch"),

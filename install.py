@@ -290,7 +290,15 @@ def main():
         brew = shutil.which("brew")
         if not brew:
             raise RuntimeError("Install Homebrew first from https://brew.sh")
-        for name in ("ffmpeg-full", "imagemagick", "pandoc", "gdal", "mac", "python@3.15"):
+        for name in (
+            "ffmpeg-full",
+            "imagemagick",
+            "pandoc",
+            "poppler",
+            "gdal",
+            "mac",
+            "python@3.15",
+        ):
             if subprocess.run(
                 [brew, "list", "--versions", name], stdout=subprocess.DEVNULL, check=False
             ).returncode:

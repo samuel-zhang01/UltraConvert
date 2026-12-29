@@ -145,6 +145,9 @@ class RuntimeBundler:
             ("ffprobe", "ffmpeg-full"),
             ("magick", "imagemagick"),
             ("pandoc", "pandoc"),
+            ("pdfinfo", "poppler"),
+            ("pdftocairo", "poppler"),
+            ("pdftotext", "poppler"),
             ("mac", "mac"),
             ("ogr2ogr", "gdal"),
         ):
@@ -189,7 +192,17 @@ class RuntimeBundler:
             "source": "Resources/Source",
             "tools": {
                 name: "Helpers/" + name
-                for name in ("ffmpeg", "ffprobe", "magick", "pandoc", "mac", "ogr2ogr")
+                for name in (
+                    "ffmpeg",
+                    "ffprobe",
+                    "magick",
+                    "pandoc",
+                    "pdfinfo",
+                    "pdftocairo",
+                    "pdftotext",
+                    "mac",
+                    "ogr2ogr",
+                )
             },
             "environment_paths": paths,
         }

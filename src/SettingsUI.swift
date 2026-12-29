@@ -94,13 +94,13 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
     }
     func selectPane(_ pane: SettingsPane, animated: Bool = true) {
         if animated && pane == selectedPane && paneScrolls[pane]?.isHidden == false { return }
+        if animated { InterfaceMotion.transition(host) }
         selectedPane = pane; preferences.set(pane.rawValue, forKey: "settingsPane")
         for (key, view) in paneScrolls { view.isHidden = key != pane }
         window?.title = L("%@ — UltraConvert", pane.title)
         window?.toolbar?.selectedItemIdentifier = pane.identifier
         host.layoutSubtreeIfNeeded()
         window?.makeFirstResponder(nil)
-        if animated, let view = paneScrolls[pane] { InterfaceMotion.reveal(view) }
     }
     func pane(_ pane: SettingsPane, title: String, subtitle: String) -> NSStackView {
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = false

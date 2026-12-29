@@ -111,8 +111,15 @@ class ReleaseTests(unittest.TestCase):
         compilers = [command for command in commands if command[:2] == ["/usr/bin/xcrun", "swiftc"]]
         self.assertEqual(
             [command[command.index("-target") + 1] for command in compilers],
-            ["arm64-apple-macosx13.0", "x86_64-apple-macosx13.0"],
+            [
+                "arm64-apple-macosx13.0",
+                "x86_64-apple-macosx13.0",
+                "arm64-apple-macosx27.3",
+                "x86_64-apple-macosx27.3",
+            ],
         )
+        self.assertTrue(all("-application-extension" in cmd for cmd in compilers[-2:]))
+        self.assertIn("widgets/QueueWidget.swift", provenance["files"])
         combine = next(command for command in commands if command[0] == "/usr/bin/lipo")
         self.assertEqual(combine[1], "-create")
         self.assertEqual(combine[-1], app / "Contents/MacOS/UltraConvert")
@@ -249,12 +256,28 @@ class ReleaseTests(unittest.TestCase):
         (app / "Contents/Info.plist").write_bytes(
             plistlib.dumps(
                 {
+                    "CFBundleVersion": "1",
+                    "NSSupportsLiveActivities": True,
                     "SUFeedURL": package_app.sparkle.FEED_URL,
                     "SUPublicEDKey": package_app.sparkle.PUBLIC_KEY,
                     "SUVerifyUpdateBeforeExtraction": True,
                     "SURequireSignedFeed": True,
                     "SUSignedFeedFailureExpirationInterval": 0,
                     "SUEnableSystemProfiling": False,
+                }
+            )
+        )
+        widget = app / "Contents/PlugIns/QueueWidget.appex/Contents"
+        (widget / "MacOS").mkdir(parents=True)
+        (widget / "MacOS/QueueWidget").write_bytes(b"test")
+        (widget / "Info.plist").write_bytes(
+            plistlib.dumps(
+                {
+                    "CFBundleIdentifier": "local.ultraconvert.queue",
+                    "CFBundleExecutable": "QueueWidget",
+                    "CFBundlePackageType": "XPC!",
+                    "CFBundleVersion": "1",
+                    "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"},
                 }
             )
         )
@@ -283,6 +306,23 @@ class ReleaseTests(unittest.TestCase):
         }
         fields.update(changes)
         return "\n".join(f"{key}={value}" for key, value in fields.items() if value is not None)
+
+    def test_update_rejects_missing_or_replaced_widget(self):
+        with tempfile.TemporaryDirectory() as temp:
+            app = self.exported_app(temp)
+            widget = app / "Contents/PlugIns/QueueWidget.appex/Contents"
+            binary = widget / "MacOS/QueueWidget"
+            binary.unlink()
+            with self.assertRaisesRegex(RuntimeError, "queue widget"):
+                package_app.validate_update_payload(app)
+            binary.symlink_to(widget / "Info.plist")
+            with self.assertRaisesRegex(RuntimeError, "queue widget"):
+                package_app.validate_update_payload(app)
+            binary.unlink()
+            binary.write_bytes(b"test")
+            (widget / "Info.plist").write_bytes(plistlib.dumps({"CFBundleVersion": "0"}))
+            with self.assertRaisesRegex(RuntimeError, "queue widget"):
+                package_app.validate_update_payload(app)
 
     def test_changed_updater_key_feed_or_policy_rejects_public_payload(self):
         for key, value in (
@@ -392,7 +432,11 @@ class ReleaseTests(unittest.TestCase):
             if command[0] == "/usr/bin/codesign" and "--sign" in command:
                 self.assertNotIn("--deep", command)
                 self.assertNotIn("--timestamp=none", command)
-                self.assertNotIn("--entitlements", command)
+                if command[-1] == app / "Contents/PlugIns/QueueWidget.appex":
+                    self.assertIn("--entitlements", command)
+                    self.assertIn(digest, command)
+                else:
+                    self.assertNotIn("--entitlements", command)
 
     def test_debug_entitlements_cannot_pass_public_notarized_validation(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -519,6 +563,7 @@ class ReleaseTests(unittest.TestCase):
                 "requirements.txt",
                 "src/convert.py",
                 "src/policy.xml",
+                "widgets/QueueWidget.swift",
             ]
             for name in names:
                 path = root / name

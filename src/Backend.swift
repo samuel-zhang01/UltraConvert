@@ -37,7 +37,7 @@ struct BackendPaths {
                 let root = contents!.resolvingSymlinksInPath().standardizedFileURL
                 let resolved = sealedSource.resolvingSymlinksInPath().standardizedFileURL
                 guard resolved.path.hasPrefix(root.path + "/") else { throw CocoaError(.fileReadInvalidFileName) }
-                for name in ["convert.py", "compression_profiles.py", "diagnostics.py", "runtime_tools.py", "structured.py", "geospatial.py", "guards.py", "policy.xml"] {
+                for name in ["convert.py", "compression_profiles.py", "diagnostics.py", "runtime_tools.py", "structured.py", "pdf_tools.py", "geospatial.py", "guards.py", "policy.xml"] {
                     let script = resolved.appendingPathComponent(name).resolvingSymlinksInPath().standardizedFileURL
                     guard script.path.hasPrefix(resolved.path + "/"), FileManager.default.fileExists(atPath: script.path) else { throw CocoaError(.fileReadCorruptFile) }
                 }

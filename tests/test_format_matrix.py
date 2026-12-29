@@ -76,7 +76,10 @@ def main():
             for fmt in convert.FORMATS[category]:
                 folder = work / fmt
                 folder.mkdir()
-                fixture = output_file(convert.convert_one(source, fmt, folder, 0), fmt)
+                if category == "pdf":
+                    fixture = inputs["pdf"]
+                else:
+                    fixture = output_file(convert.convert_one(source, fmt, folder, 0), fmt)
                 info = check_output(fixture, fmt, category == "video" and fmt != "gif")
                 inputs_by_format[fmt] = (info, sha(fixture))
 
@@ -115,22 +118,31 @@ def main():
                         ]
                         if point[:2] != coordinates:
                             raise ValueError("Point location changed")
-                    if target == "md" and phrase not in output.read_text():
-                        raise ValueError("Document lost its sentence")
+                    if target in ("md", "txt"):
+                        expected = "Dummy PDF file" if args.upstream and fmt == "pdf" else phrase
+                        if expected not in output.read_text():
+                            raise ValueError("Document lost its sentence")
                     row["bytes"] = output.stat().st_size
             except Exception as error:
                 row["error"] = str(error).replace(str(work), "<test>")[:400] or type(error).__name__
                 print("FAIL", fmt, target, row["error"], flush=True)
             return row
 
-        pairs = [
-            (fmt, target)
-            for fmt, (info, _) in inputs_by_format.items()
-            for target in (
-                convert.FORMATS[info["category"]]
-                + (convert.FORMATS["audio"] if info["category"] == "video" and fmt != "gif" else [])
-            )
-        ]
+        pairs = []
+        for fmt, (info, _) in inputs_by_format.items():
+            # Construct the expected routes independently of the inspector so
+            # a missing target cannot silently reduce matrix coverage.
+            category = info["category"]
+            expected = list(convert.FORMATS[category])
+            if category == "pdf":
+                expected = ["png", "jpg", "jpeg", "txt"]
+            elif category == "image" or fmt == "txt":
+                expected.append("pdf")
+            elif category == "video" and fmt != "gif":
+                expected += convert.FORMATS["audio"]
+            if set(expected) != set(info["targets"]):
+                raise RuntimeError(f"{fmt} targets changed: {info['targets']}")
+            pairs.extend((fmt, target) for target in expected)
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
             for row in pool.map(exercise, pairs):
                 rows.append(row)

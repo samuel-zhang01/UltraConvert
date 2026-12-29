@@ -112,6 +112,7 @@ def native_provenance(architecture=None):
     """Fingerprint every input that generates the native app or release container."""
     inputs = [
         *APP_SOURCES,
+        ROOT / "widgets/QueueWidget.swift",
         *conversion_sources(),
         ROOT / "requirements.txt",
         ROOT / "scripts/sparkle.py",
@@ -147,6 +148,73 @@ def native_provenance(architecture=None):
         "files": files,
         "architectures": build_architectures(architecture),
     }
+
+
+def build_queue_widget(contents, info, architectures):
+    """Build an optional-at-runtime, sandboxed WidgetKit extension for macOS 27.3+."""
+    bundle = contents / "PlugIns/QueueWidget.appex"
+    macos = bundle / "Contents/MacOS"
+    macos.mkdir(parents=True)
+    widget_info = {
+        "CFBundleIdentifier": info["CFBundleIdentifier"] + ".queue",
+        "CFBundleExecutable": "QueueWidget",
+        "CFBundleName": "UltraConvert",
+        "CFBundleVersion": info["CFBundleVersion"],
+        "CFBundleShortVersionString": info["CFBundleShortVersionString"],
+        "CFBundlePackageType": "XPC!",
+        "LSMinimumSystemVersion": "27.3",
+        "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"},
+    }
+    (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps(widget_info))
+    with tempfile.TemporaryDirectory(prefix="ultraconvert-widget-") as temp:
+        slices = []
+        for arch in architectures:
+            binary = Path(temp) / arch if len(architectures) > 1 else macos / "QueueWidget"
+            run(
+                [
+                    "/usr/bin/xcrun",
+                    "swiftc",
+                    "-parse-as-library",
+                    "-Osize",
+                    "-target",
+                    f"{arch}-apple-macosx27.3",
+                    "-application-extension",
+                    "-module-name",
+                    "QueueWidget",
+                    "-Xlinker",
+                    "-e",
+                    "-Xlinker",
+                    "_NSExtensionMain",
+                    ROOT / "src/QueueAttributes.swift",
+                    ROOT / "widgets/QueueWidget.swift",
+                    "-o",
+                    binary,
+                ]
+            )
+            slices.append(binary)
+        if len(slices) > 1:
+            run(["/usr/bin/lipo", "-create", *slices, "-output", macos / "QueueWidget"])
+    return bundle
+
+
+def sign_queue_widget(bundle, identity):
+    with tempfile.TemporaryDirectory(prefix="ultraconvert-widget-") as temp:
+        entitlements = Path(temp) / "QueueWidget.entitlements"
+        entitlements.write_bytes(plistlib.dumps({"com.apple.security.app-sandbox": True}))
+        run(
+            [
+                "/usr/bin/codesign",
+                "--force",
+                "--sign",
+                identity,
+                "--options",
+                "runtime",
+                "--timestamp=none" if identity == "-" else "--timestamp",
+                "--entitlements",
+                entitlements,
+                bundle,
+            ]
+        )
 
 
 def build_app(destination, sign_identity=None, architecture=None, update_test_config=None):
@@ -239,6 +307,8 @@ def build_app(destination, sign_identity=None, architecture=None, update_test_co
         # Test builds cannot pass the public source-provenance release gate.
         info.update(update_test_config)
         provenance["update_test_build"] = True
+    info["NSSupportsLiveActivities"] = True
+    widget = build_queue_widget(contents, info, architectures)
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     (contents / "Resources/UltraConvert.icns").write_bytes(icon.read_bytes())
     (contents / "Resources/LICENSE").write_bytes((ROOT / "LICENSE").read_bytes())
@@ -272,6 +342,7 @@ def build_app(destination, sign_identity=None, architecture=None, update_test_co
     (contents / "Resources/native-provenance.json").write_text(
         json.dumps(provenance, indent=2, sort_keys=True) + "\n"
     )
+    sign_queue_widget(widget, identity)
     signing = [
         "/usr/bin/codesign",
         "--force",
@@ -414,6 +485,29 @@ def validate_update_payload(app):
     }
     if any(info.get(key) != value for key, value in expected.items()):
         raise RuntimeError("App update security configuration does not match this release")
+    widget = contents / "PlugIns/QueueWidget.appex"
+    metadata = widget / "Contents/Info.plist"
+    binary = widget / "Contents/MacOS/QueueWidget"
+    if (
+        info.get("NSSupportsLiveActivities") is not True
+        or any(path.is_symlink() or not path.is_file() for path in (metadata, binary))
+        or any(
+            path.is_symlink()
+            for path in (contents / "PlugIns", widget, widget / "Contents", binary.parent)
+        )
+    ):
+        raise RuntimeError("Missing or untrusted queue widget")
+    manifest = plistlib.loads(metadata.read_bytes())
+    if (
+        manifest.get("CFBundleIdentifier") != "local.ultraconvert.queue"
+        or manifest.get("CFBundleExecutable") != "QueueWidget"
+        or manifest.get("CFBundlePackageType") != "XPC!"
+        or manifest.get("NSExtension")
+        != {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"}
+        or manifest.get("CFBundleVersion") != info.get("CFBundleVersion")
+        or binary.stat().st_size == 0
+    ):
+        raise RuntimeError("Invalid queue widget configuration")
     for relative, payload in localized_resources().items():
         sealed = contents / "Resources" / relative
         if sealed.is_symlink() or not sealed.is_file() or sealed.read_bytes() != payload:

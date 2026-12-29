@@ -315,7 +315,10 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
             conditionViews.append(row)
         }
         let addCondition = RuleButton(L("Add Condition"), symbol: "plus.circle", action: { [weak self] in guard let self, self.flowRevision == revision else { return }; self.addCondition() }); addCondition.isEnabled = draft.conditions.count < 12
-        conditionViews += [horizontal([addCondition, NSView()]), uiLabel(L("Recognises file content where possible. Filename tests include the extension."), size: 13)]
+        let scope = draft.includesPDFAndText == true
+            ? L("Recognises file content where possible. Filename tests include the extension.")
+            : L("Older rule. To include PDF or TXT, choose it explicitly under Detected format is.")
+        conditionViews += [horizontal([addCondition, NSView()]), uiLabel(scope, size: 13)]
         puzzle(L("IF the file matches…"), symbol: "arrow.triangle.branch", tone: .decision, views: conditionViews)
         let branch = horizontal([uiLabel(L("↓ MATCH · run the blocks below"), size: 12, weight: .semibold), NSView(), uiLabel(L("↳ NO MATCH · try next eligible rule"), size: 12, weight: .medium)])
         branch.toolTip = L("A nonmatching file stays unchanged by this rule. The next enabled rule whose inbox contains it is tried; with no match it stays in the inbox.")
@@ -389,7 +392,7 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
         gather(); guard draft.steps.count < 8, selectedID != nil else { return }
         let format = draft.steps.last(where: { $0.kind == .convert })?.value ?? (draft.matchAll ? draft.conditions.first(where: { $0.field == .format })?.value : nil)
         let category = format.flatMap { format in FormatCatalog.groups.first { $0.formats.contains(format) }?.id } ?? draft.conditions.first(where: { $0.field == .category })?.value ?? "audio"
-        let defaults = ["audio": "mp3", "video": "mp4", "image": "webp", "document": "md", "geo": "geojson", "config": "yaml"]
+        let defaults = ["audio": "mp3", "video": "mp4", "image": "webp", "document": "md", "geo": "geojson", "config": "yaml", "pdf": "png"]
         draft.steps.append(.init(kind: kind, value: kind == .convert ? defaults[category] ?? "mp3" : "{name}-{format}")); rebuildEditor()
         if let field = steps.last?.1 { focusField(field) }
     }
@@ -612,9 +615,9 @@ final class FolderRulesWindow: NSWindowController, NSTableViewDataSource, NSTabl
     @objc func changeTab(_ sender: NSSegmentedControl) {
         gather(); window?.makeFirstResponder(sender)
         InterfaceMotion.snapScroll(editorScroll, to: editorScroll.contentView.bounds.origin)
+        InterfaceMotion.transition(editorScroll.superview)
         editorScroll.isHidden = sender.selectedSegment == 1; activityScroll.isHidden = sender.selectedSegment == 0
-        if sender.selectedSegment == 1 { refreshActivity(); InterfaceMotion.reveal(activityScroll) }
-        else { InterfaceMotion.reveal(editorScroll) }
+        if sender.selectedSegment == 1 { refreshActivity() }
     }
     func refreshStatus() {
         stateLabel.stringValue = runtime.status; pause.title = runtime.paused ? L("Resume All") : L("Pause All"); pause.isEnabled = !runtime.enabledRules.isEmpty

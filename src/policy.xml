@@ -13,4 +13,6 @@
   <policy domain="path" rights="none" pattern="@*"/>
   <policy domain="coder" rights="none" pattern="*"/>
   <policy domain="coder" rights="read|write" pattern="{PNG,JPG,JPEG,HEIC,AVIF,WEBP,TIF,TIFF,BMP,ICO,ICON,GIF,ICNS,XC,GRADIENT,INFO,NULL}"/>
+  <!-- PDF input stays disabled. Only write validated image pixels. -->
+  <policy domain="coder" rights="write" pattern="PDF"/>
 </policymap>

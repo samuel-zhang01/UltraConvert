@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,6 +19,55 @@ import convert
 
 
 class CompressionPolicyTests(unittest.TestCase):
+    def test_advanced_video_controls_are_closed_choices(self):
+        for key in compression.VIDEO_CHOICES:
+            for invalid in (True, 480, [], "path/file", "fast -f null", "480,scale=2:2"):
+                with self.subTest(key=key, invalid=invalid):
+                    with self.assertRaises(ValueError):
+                        compression.VideoSettings(**{key: invalid})
+        for target in compression.VIDEO_TARGETS - compression.ADVANCED_CONTAINERS:
+            with self.assertRaisesRegex(ValueError, "Video settings require"):
+                compression.VideoSettings(codec="hevc").options(target, [])
+
+    def test_verify_advanced_output_rejects_wrong_codec_size_fps_and_sound(self):
+        settings = compression.VideoSettings(codec="hevc", size="480", fps="24", audio="mute")
+        portrait = {
+            "codec_type": "video",
+            "codec_name": "hevc",
+            "width": 480,
+            "height": 854,
+            "avg_frame_rate": "24000/1001",
+        }
+        audio = {"codec_type": "audio", "codec_name": "aac"}
+        settings.verify({"streams": [portrait]})
+        for invalid in (
+            [],
+            [portrait, audio],
+            [portrait | {"codec_name": "h264"}],
+            [portrait | {"height": 856}],
+            [portrait | {"width": 482}],
+            [portrait | {"width": 479}],
+            [portrait | {"avg_frame_rate": "30/1"}],
+        ):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "No file was saved"):
+                    settings.verify({"streams": invalid})
+        keep = compression.VideoSettings(codec="hevc")
+        keep.verify({"streams": [portrait, audio]})
+        with self.assertRaisesRegex(ValueError, "No file was saved"):
+            keep.verify({"streams": [portrait, audio | {"codec_name": "opus"}]})
+
+    def test_missing_hevc_encoder_provides_recovery_without_downgrading(self):
+        with self.assertRaisesRegex(ValueError, "Choose H.264"):
+            convert.media_convert(
+                "source.mov",
+                "dest.mp4",
+                "mp4",
+                None,
+                unittest.mock.Mock(side_effect=RuntimeError("Unknown encoder 'libx265'")),
+                video_settings=compression.VideoSettings(codec="hevc"),
+            )
+
     def test_invalid_values_cannot_reach_encoder_options(self):
         for quality in (0, 101, -1, True, False, 50.5, "50", float("nan"), float("inf")):
             for function, target in (
@@ -240,7 +290,7 @@ class EstimateFailureTests(unittest.TestCase):
             for duration in (None, 0, -1, True, "20", float("nan"), float("inf"), 1e13):
                 with self.subTest(duration=duration), self.assertRaises(ValueError):
                     convert.estimate_video({**self.info, "duration": duration}, "mp4", 50)
-            for quality in (None, 0, 101, True, "50"):
+            for quality in (-1, 0, 50.5, 101, True, "50"):
                 with self.subTest(quality=quality), self.assertRaises(ValueError):
                     convert.estimate_video(self.info, "mp4", quality)
             self.source.write_bytes(b"changed source")
@@ -269,6 +319,7 @@ class EstimateFailureTests(unittest.TestCase):
                     interval,
                     *,
                     info,
+                    video_settings,
                     stages=stages,
                     scenario=scenario,
                 ):
@@ -307,7 +358,7 @@ class EstimateFailureTests(unittest.TestCase):
             for info, target, quality in (
                 (self.info, "jpg", 50),
                 (image, "png", 50),
-                (image, "jpg", None),
+                (image, "jpg", 50.5),
                 (image, "heic", 0),
                 (image, "avif", 101),
                 (image, "jpeg", True),
@@ -475,6 +526,243 @@ class RealCompressionTests(unittest.TestCase):
         detected = convert.inspect(output)
         self.assertIsNone(detected["error"], detected["error"])
         return output, result, detected
+
+    def test_advanced_portrait_video_profiles_are_playable_with_and_without_sound(self):
+        source = self.work / "landscape.mp4"
+        rotated = self.work / "display-matrix.mp4"
+        convert.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=960x540:rate=50:duration=1",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=1",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-c:a",
+                "aac",
+                source,
+            ]
+        )
+        convert.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-display_rotation",
+                "90",
+                "-i",
+                source,
+                "-c",
+                "copy",
+                rotated,
+            ]
+        )
+        info = convert.inspect(rotated)
+        for target in ("mp4", "mov", "m4v", "mkv"):
+            for codec in ("hevc", "h264"):
+                with self.subTest(codec=codec, target=target):
+                    settings = compression.VideoSettings(
+                        codec=codec,
+                        size="480",
+                        speed="veryfast",
+                        fps="24",
+                        audio="mute" if codec == "h264" else "aac",
+                    )
+                    destination = Path(tempfile.mkdtemp(dir=self.work))
+                    result = convert.convert_one(
+                        info, target, destination, 0, video_settings=settings
+                    )
+                    self.assertTrue(result["success"], result["error"])
+                    path = next(Path(result["output"]).glob("*." + target))
+                    streams = convert.probe(path)["streams"]
+                    video = next(s for s in streams if s["codec_type"] == "video")
+                    audio = [s["codec_name"] for s in streams if s["codec_type"] == "audio"]
+                    self.assertEqual(audio, [] if settings.muted else ["aac"])
+                    self.assertEqual(video["codec_name"], codec)
+                    if target != "mkv" and codec == "hevc":
+                        self.assertEqual(video["codec_tag_string"], "hvc1")
+                    self.assertEqual((video["width"], video["height"]), (480, 854))
+                    self.assertEqual(Fraction(video["avg_frame_rate"]), 24)
+                    convert.run(["ffmpeg", "-v", "error", "-xerror", "-i", path, "-f", "null", "-"])
+
+    def test_muted_estimate_uses_picture_timing_even_when_audio_runs_longer(self):
+        source = self.work / "audio-tail.mkv"
+        convert.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-i",
+                self.video,
+                "-i",
+                self.audio,
+                "-map",
+                "0:v",
+                "-map",
+                "1:a",
+                "-c",
+                "copy",
+                source,
+            ]
+        )
+        info = convert.inspect(source)
+        self.assertAlmostEqual(info["duration"], 3, delta=0.05)
+        self.assertAlmostEqual(info["video_duration"], 2, delta=0.05)
+        settings = compression.VideoSettings(audio="mute")
+        expected = convert.estimate_video(info, "mp4", 55, video_settings=settings)
+        self.assertAlmostEqual(expected["sample_seconds"], 2, delta=0.05)
+        # Older WebM muxers may omit Matroska's per-track DURATION tag.
+        del info["video_duration"]
+        self.assertEqual(convert.estimate_video(info, "mp4", 55, video_settings=settings), expected)
+        # Don't extrapolate a visibly incomplete scene across a longer file.
+        info["duration"] = 13
+        with self.assertRaisesRegex(ValueError, "sample could not"):
+            convert.estimate_video(info, "mp4", 55, video_settings=settings)
+
+    def test_advanced_profile_does_not_upscale_duplicate_frames_or_create_audio(self):
+        silent = self.work / "silent.mp4"
+        convert.run(["ffmpeg", "-v", "error", "-i", self.video, "-an", "-c:v", "copy", silent])
+        profile = compression.VideoSettings(size="2160", fps="60", speed="slow")
+        destination = Path(tempfile.mkdtemp(dir=self.work))
+        info = convert.inspect(silent)
+        result = convert.convert_one(
+            info, "mp4", destination, 0, quality=60, video_settings=profile
+        )
+        self.assertTrue(result["success"], result["error"])
+        output = next(Path(result["output"]).glob("*.mp4"))
+        streams = convert.probe(output)["streams"]
+        self.assertEqual(len(streams), 1)
+        picture = streams[0]
+        self.assertEqual((picture["width"], picture["height"]), (320, 240))
+        self.assertEqual(Fraction(picture["avg_frame_rate"]), 25)
+        self.assertEqual(picture["nb_frames"], "50")
+        skipped = convert.convert_one(
+            info, "mp4", destination, 0, skip_same=True, video_settings=profile
+        )
+        self.assertTrue(skipped["success"] and skipped["skipped"])
+        self.assertNotIn("video_settings", skipped)
+
+    def test_advanced_video_estimate_matches_export_without_affecting_other_categories(self):
+        destination = Path(tempfile.mkdtemp(dir=self.work))
+        plan = destination / "plan.json"
+        plan.write_text(json.dumps({"audio": "mp3", "image": "webp", "video": "mp4"}))
+        command = [
+            sys.executable,
+            ROOT / "src/convert.py",
+            "--video-codec",
+            "hevc",
+            "--video-speed",
+            "medium",
+            "--video-size",
+            "480",
+            "--video-audio",
+            "mute",
+            "--video-fps",
+            "24",
+        ]
+        estimate = json.loads(
+            subprocess.check_output(
+                [
+                    *command,
+                    "--estimate-video-size",
+                    "--quality",
+                    "58",
+                    "--to",
+                    "mp4",
+                    "--",
+                    self.video,
+                ],
+                text=True,
+            )
+        )
+        records = subprocess.check_output(
+            [
+                *command,
+                "--quality-video",
+                "58",
+                "--output",
+                destination,
+                "--plan",
+                plan,
+                "--jobs",
+                "3",
+                "--",
+                self.image,
+                self.audio,
+                self.video,
+            ],
+            text=True,
+        )
+        results = json.loads(records.splitlines()[-1])["results"]
+        self.assertEqual(len(results), 3)
+        for result in results:
+            self.assertTrue(result["success"], result["error"])
+            if result["category"] != "video":
+                self.assertNotIn("video_settings", result)
+                continue
+            self.assertEqual(
+                result["video_settings"],
+                {
+                    "codec": "hevc",
+                    "speed": "medium",
+                    "size": "480",
+                    "fps": "24",
+                    "audio": "mute",
+                },
+            )
+            self.assertIn("Sound was removed", " ".join(result["notes"]))
+            self.assertNotIn("audio bitrate", " ".join(result["notes"]))
+            output = next(Path(result["output"]).glob("*.mp4"))
+            streams = convert.probe(output)["streams"]
+            self.assertEqual([s["codec_name"] for s in streams], ["hevc"])
+            self.assertAlmostEqual(
+                estimate["estimated_bytes"] / output.stat().st_size, 1, delta=0.15
+            )
+
+    def test_cli_rejects_invalid_video_controls_before_writing(self):
+        destination = self.work / "reject-video-args"
+        plan = self.work / "audio-only.json"
+        plan.write_text(json.dumps({"video": "mp3"}))
+        for options in (
+            ["--video-codec", "copy"],
+            ["--video-speed", "fast -f null"],
+            ["--video-size", "720,format=rgb24"],
+            ["--video-fps", "0"],
+            ["--video-audio", "copy"],
+            ["--video-audio", "mute", "--to", "webm"],
+            ["--video-size", "720", "--plan", plan],
+            ["--video-codec", "hevc", "--inspect"],
+            ["--video-codec", "hevc", "--estimate-image-size"],
+        ):
+            with self.subTest(options=options):
+                process = subprocess.run(
+                    [
+                        sys.executable,
+                        ROOT / "src/convert.py",
+                        "--output",
+                        destination,
+                        *options,
+                        "--",
+                        self.video,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(process.returncode, 2)
+                self.assertTrue(
+                    "Video settings require" in process.stderr or "invalid choice" in process.stderr
+                )
+                self.assertFalse(destination.exists())
 
     def test_inspection_exposes_existing_probe_metadata(self):
         image, audio, video = (self.infos[path] for path in (self.image, self.audio, self.video))
@@ -691,6 +979,35 @@ class RealCompressionTests(unittest.TestCase):
         plain = json.loads(subprocess.check_output([*command, "--", source], text=True))
         self.assertEqual(plain, records[-1])
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), original)
+
+    def test_default_estimate_uses_export_profile_without_a_quality_override(self):
+        for path, mode, target, options in [
+            (self.image, "--estimate-image-size", "webp", []),
+            (self.video, "--estimate-video-size", "mp4", []),
+            (
+                self.video,
+                "--estimate-video-size",
+                "mov",
+                ["--video-audio", "mute", "--video-size", "480"],
+            ),
+        ]:
+            with self.subTest(target=target):
+                common = [sys.executable, ROOT / "src/convert.py"]
+                args = ["--to", target, *options, "--", path]
+                estimate = json.loads(subprocess.check_output([*common, mode, *args]))
+                destination = Path(tempfile.mkdtemp(dir=self.work))
+                report = json.loads(
+                    subprocess.check_output([*common, "--output", destination, *args]).splitlines()[
+                        -1
+                    ]
+                )
+                self.assertEqual(report["success"], 1)
+                actual = next(destination.rglob("*." + target)).stat().st_size
+                self.assertGreater(actual, 0)
+                if target == "webp":
+                    self.assertEqual(estimate["estimated_bytes"], actual)
+                else:
+                    self.assertAlmostEqual(estimate["estimated_bytes"] / actual, 1, delta=0.12)
 
     def test_real_image_quality_changes_output_without_resizing(self):
         for target in ("jpg", "jpeg", "webp", "avif", "heic"):

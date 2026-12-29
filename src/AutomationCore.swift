@@ -56,9 +56,17 @@ struct WatchRule: Codable, Equatable, Identifiable {
     var originalPolicy: OriginalPolicy = .keep
     var archiveFolder = ""
     var acknowledgedRemoval = false
+    // A missing field decodes as nil on rules saved before PDF/TXT support.
+    // Do not expand an existing watcher's scope on upgrade or unrelated edits.
+    var includesPDFAndText: Bool? = true
 
     func matches(_ file: RecognizedFile) -> Bool {
-        matchAll ? conditions.allSatisfy { $0.matches(file) } : conditions.contains { $0.matches(file) }
+        if includesPDFAndText != true, ["pdf", "txt"].contains(file.format.lowercased()) {
+            guard conditions.contains(where: {
+                ($0.field == .format || ($0.field == .category && file.category == "pdf")) && $0.matches(file)
+            }) else { return false }
+        }
+        return matchAll ? conditions.allSatisfy { $0.matches(file) } : conditions.contains { $0.matches(file) }
     }
     func validate(roots: [String]) throws {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 100 else { throw AutomationIssue(L("Give the rule a name of up to 100 characters.")) }
@@ -101,6 +109,7 @@ struct RecognizedFile {
     let format: String
     let category: String
     let targets: [String]
+    var pages: Int? = nil
 }
 struct FileStamp: Codable, Equatable {
     let device: UInt64

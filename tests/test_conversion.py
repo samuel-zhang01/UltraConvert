@@ -13,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from pdf_fixtures import write_pdf
+
 import convert
 import structured
 
@@ -100,6 +102,7 @@ def make_inputs(fixtures):
             inputs["video"],
         ]
     )
+    inputs["pdf"] = write_pdf(fixtures / "sample.pdf")
     return inputs
 
 
@@ -125,7 +128,7 @@ def main():
         original_hashes = {str(p): sha(p) for p in inputs.values()}
         index = 0
         for category in categories:
-            info = convert.inspect(inputs[category])
+            info = convert.inspect(inputs["image" if category == "pdf" else category])
             for target in convert.FORMATS[category]:
                 index += 2
                 result = convert.convert_one(info, target, out, index)
@@ -152,6 +155,7 @@ def main():
                             "audio": "wav",
                             "video": "mp4",
                             "document": "md",
+                            "pdf": "png",
                             "geo": "geojson",
                         }[category]
                         back = convert.convert_one(actual, back_target, out, index + 1)

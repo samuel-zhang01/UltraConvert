@@ -17,6 +17,7 @@ class UltraconvertRuntime < Formula
   depends_on "mac"
   depends_on macos: :ventura
   depends_on "pandoc"
+  depends_on "poppler"
   depends_on "python@3.15"
 
   resource "pyyaml" do

@@ -76,6 +76,16 @@ def main():
         # Compile/sign only a disposable ad-hoc development app. Do not launch
         # its normal entrypoint or call install.main/install_payload.
         app = package_app.build_app(work)
+        package_app.validate_update_payload(app)
+        widget = app / "Contents/PlugIns/QueueWidget.appex"
+        permissions = plistlib.loads(
+            subprocess.check_output(
+                ["/usr/bin/codesign", "--display", "--entitlements", ":-", widget],
+                stderr=subprocess.DEVNULL,
+            )
+        )
+        if permissions != {"com.apple.security.app-sandbox": True}:
+            raise RuntimeError("Queue widget must run in the sandbox with no extra permissions")
         check_localizations(work, app)
         native = app / "Contents/MacOS/UltraConvert"
         version = subprocess.check_output([str(native), "--version"], text=True).strip()
@@ -168,6 +178,7 @@ def main():
             "diagnostics",
             "release",
             "runtime",
+            "pdf",
             "compression",
         ):
             run(

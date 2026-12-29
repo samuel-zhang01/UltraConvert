@@ -58,10 +58,17 @@ def verify(app, output):
         shim.chmod(0o755)
         launcher = (
             "import sys,runpy; "
-            + f"sys.path[:0] = [{str(packages)!r}, {str(source)!r}]; sys.executable={str(shim)!r}; "
+            + f"sys.path[:0] = [{str(packages)!r}, {str(source)!r}, {str(root / 'tests')!r}]; "
+            + f"sys.executable={str(shim)!r}; "
             + "sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
         )
-        for name in ("test_conversion.py", "test_edges.py", "test_security.py", "test_batch.py"):
+        for name in (
+            "test_conversion.py",
+            "test_edges.py",
+            "test_security.py",
+            "test_batch.py",
+            "test_pdf.py",
+        ):
             with (output / (name + ".log")).open("w") as log:
                 result = subprocess.run(
                     [python, "-I", "-S", "-B", "-c", launcher, root / "tests" / name],
@@ -84,7 +91,7 @@ def verify(app, output):
     report = {
         "method": "Real conversion/preservation/security/batch corpus against sealed app Source, isolated bundled Python (-I -S), system-only PATH; source installation retained.",
         "app": app.name,
-        "checks": ["format round trips", "edge preservation", "security", "batch workflow"],
+        "checks": ["format round trips", "edge preservation", "security", "batch workflow", "PDF"],
         "ok": True,
         "clean_mac_verified": False,
     }

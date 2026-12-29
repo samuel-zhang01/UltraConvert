@@ -19,6 +19,41 @@ struct InterfaceSmoke {
         defer { preferences.removePersistentDomain(forName: domain) }
         let app = ConverterApp(preferences: preferences)
         app.buildInterface()
+        precondition(QueueProgress(total: 1, fraction: .infinity).percent == 0)
+        precondition(QueueProgress(total: 1, fraction: 1.1).percent == 99)
+        precondition(QueueProgress(total: 500, processed: 200).compact == "40%")
+        precondition(QueueProgress(total: 7, processed: 6).compact == "6/7")
+        precondition(QueueProgress(total: 0, processed: 3).percent == 100)
+        precondition(app.showQueue.state == .on && app.queueActions.isHidden)
+        app.showQueue.state = .off; app.queueOptionChanged()
+        let queue = app.queuePresenter
+        app.handleProgress(["event":"file","completed":1,"total":4])
+        app.handleProgress(["event":"file","completed":2,"total":4])
+        precondition(app.pendingProgress?.completed == 2 && app.progress.doubleValue == 0.25)
+        app.flushOutcomeChanges()
+        precondition(app.pendingProgress == nil && app.progress.doubleValue == 0.5)
+        app.handleProgress(["event":"file","completed":3,"total":4])
+        app.resetOutcomes()
+        precondition(app.pendingProgress == nil)
+        var changes = 0
+        queue.start(total: 1) { preconditionFailure("A short conversion appeared outside the app") }
+        queue.advance(fraction: 0.7); queue.advance(fraction: 0.2)
+        precondition(queue.menuProgress == nil && queue.current?.percent == 70)
+        queue.start(total: 3) { changes += 1 }
+        queue.advance(processed: 2); queue.advance(processed: 1)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.45))
+        precondition(queue.menuProgress?.compact == "2/3" && changes == 1)
+        queue.stop(); queue.stop()
+        precondition(changes == 2 && queue.menuProgress == nil && queue.current == nil)
+        let pdf: [String: Any] = ["category":"pdf", "format":"pdf", "path":"/tmp/example.pdf",
+                                  "error":NSNull(), "pages":2, "targets":["png", "jpg", "jpeg", "txt"]]
+        let pages = ConverterApp(preferences: preferences)
+        pages.buildInterface(); pages.files = ["/tmp/example.pdf"]; pages.infos = [pdf]; pages.buildSelectors()
+        precondition(pages.showQueue.state == .off && !pages.queueActions.isHidden)
+        precondition(pages.formatExplanations["pdf"]!.stringValue.contains("144 dpi"))
+        let output = pages.selectors["pdf"]!
+        output.selectItem(at: 3); pages.formatChanged(output)
+        precondition(pages.reviewedFormats["pdf"] == "txt" && pages.formatExplanations["pdf"]!.stringValue.contains("selectable"))
         let running = ConverterApp(preferences: preferences)
         running.buildInterface()
         running.phase = .converting; running.setBusy(true)
@@ -120,7 +155,7 @@ struct InterfaceSmoke {
             }
         }
         precondition(app.formatReviewHint.numberOfItems == 7)
-        precondition(app.formatReviewHint.itemArray.compactMap { $0.representedObject as? String } == ConverterApp.categoryOrder)
+        precondition(app.formatReviewHint.itemArray.compactMap { $0.representedObject as? String } == ConverterApp.categoryOrder.filter({ app.selectors[$0] != nil }))
         precondition(app.batchAnnouncement(reportWarning: nil) == app.status.stringValue)
         precondition(app.batchAnnouncement(reportWarning: "Missing report").hasSuffix(" Missing report"))
         precondition(app.formatReviewHint.itemTitles.dropFirst().allSatisfy { $0.contains(" → ") })

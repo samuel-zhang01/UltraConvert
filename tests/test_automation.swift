@@ -1,6 +1,7 @@
 import AppKit
 
 final class FixtureAutomationEngine: AutomationEngine {
+    var fixturePages: Int?
     var fail = false
     var onConvert: (() throws -> Void)?
     var makeOutput: ((URL) throws -> URL)?
@@ -9,7 +10,7 @@ final class FixtureAutomationEngine: AutomationEngine {
         try cancellation.check()
         let format = url.pathExtension.lowercased()
         guard let group = FormatCatalog.groups.first(where: { $0.formats.contains(format) }) else { throw AutomationIssue("Unsupported fixture") }
-        return .init(url: url, format: format, category: group.id, targets: group.formats + (group.id == "video" ? FormatCatalog.groups[0].formats : []))
+        return .init(url: url, format: format, category: group.id, targets: Array(FormatCatalog.targets(after: format, hasAudio: true)), pages: fixturePages)
     }
     func convert(_ file: RecognizedFile, to format: String, staging: URL, cancellation: AutomationCancellation) throws -> URL {
         count += 1; try cancellation.check(); try onConvert?()
@@ -207,7 +208,26 @@ struct AutomationTests {
         try rule.validate(roots: roots)
         var volume = stat(); volume.st_dev = -1
         check(FileStamp.from(volume).device == UInt64(UInt32.max), "Signed volume identifiers preserve their bit patterns without trapping")
-        check(FormatCatalog.all.count == 62, "Full requested format catalog")
+        check(FormatCatalog.targets(after: "pdf", hasAudio: false) == ["txt","png","jpg","jpeg"], "PDF routes")
+        check(FormatCatalog.targets(after: "txt", hasAudio: false).contains("pdf") && !FormatCatalog.targets(after: "html", hasAudio: false).contains("pdf"), "Only plain text routes directly to PDF")
+        check(FormatCatalog.targets(after: "jpg", hasAudio: false).contains("pdf"), "Image to PDF")
+        check(FormatPicker.suggestedGroup(["File.PDF"]) == FormatPicker.suggestedGroup(["File.png"]), "PDF defaults to page images")
+        var broad = rule
+        broad.conditions = [.init(field: .namePrefix, value: "Sample")]
+        let sampleText = RecognizedFile(url: inbox.appendingPathComponent("Sample.txt"), format: "txt", category: "document", targets: ["md"])
+        let samplePDF = RecognizedFile(url: inbox.appendingPathComponent("Sample.pdf"), format: "pdf", category: "pdf", targets: ["png"])
+        check(broad.matches(sampleText) && broad.matches(samplePDF), "New rules include PDF and TXT")
+        var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(broad)) as! [String: Any]
+        legacy.removeValue(forKey: "includesPDFAndText")
+        var older = try JSONDecoder().decode(WatchRule.self, from: JSONSerialization.data(withJSONObject: legacy))
+        check(!older.matches(sampleText) && !older.matches(samplePDF), "Upgrade does not expand old name rules")
+        older.matchAll = false
+        older.conditions.append(.init(field: .category, value: "document"))
+        let savedAgain = try JSONDecoder().decode(WatchRule.self, from: JSONEncoder().encode(older))
+        check(!savedAgain.matches(sampleText), "A document condition does not opt legacy rules into TXT")
+        older.conditions.append(.init(field: .format, value: "txt"))
+        check(older.matches(sampleText) && !older.matches(samplePDF), "Only an explicit condition expands scope")
+        check(FormatCatalog.all.count == 64, "Full requested format catalog")
         for group in FormatCatalog.groups { for format in group.formats {
             let file = RecognizedFile(url: inbox.appendingPathComponent("Sample." + format), format: format, category: group.id, targets: group.formats)
             check(RuleCondition(field: .format, value: format.uppercased()).matches(file), "Detected format condition")
@@ -284,6 +304,19 @@ struct AutomationTests {
         check(try recovery.message.contains("preserved at") && Data(contentsOf: source) == Data("NEW SOURCE".utf8), "Source replacement is never overwritten during restoration")
         let heldDirectories = try fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix(".ultraconvert-original-") }
         check(try heldDirectories.count == 1 && Data(contentsOf: heldDirectories[0].appendingPathComponent("Song.mp3")) == Data("RESTORE FIXTURE".utf8), "Recoverable quarantined original retained")
+        let pdf = inbox.appendingPathComponent("Pages.pdf"); try Data("pdf".utf8).write(to: pdf)
+        var pdfRule = trashed; pdfRule.conditions = [.init(field: .category, value: "pdf")]; pdfRule.steps = [.init(kind: .convert, value: "png")]
+        rejects("PDF originals protected", { _ = try trashPipeline.run(pdf, rule: pdfRule, roots: roots, cancellation: AutomationCancellation()) })
+        rejects("Preview requires keeping PDFs", { _ = try pipeline.preview(pdf, rule: pdfRule, cancellation: AutomationCancellation()) })
+        check(fm.fileExists(atPath: pdf.path), "PDF source retained")
+        pdfRule.originalPolicy = .keep
+        check(try pipeline.preview(pdf, rule: pdfRule, cancellation: AutomationCancellation()).contains("Pages.png"), "PDF route")
+        let pagesEngine = FixtureAutomationEngine()
+        pagesEngine.fixturePages = 3
+        let pagesPipeline = AutomationPipeline(engine: pagesEngine, scratch: root.appendingPathComponent("PagesTemp"))
+        check(try pagesPipeline.preview(pdf, rule: pdfRule, cancellation: AutomationCancellation()).contains("Pages-png · 3 page images"), "Multiple pages previewed as a folder")
+        pdfRule.steps.append(.init(kind: .convert, value: "jpg"))
+        rejects("Preview refuses chained page bundle", { _ = try pagesPipeline.preview(pdf, rule: pdfRule, cancellation: AutomationCancellation()) })
         let doc = inbox.appendingPathComponent("Book.docx"); try Data("doc".utf8).write(to: doc)
         var docRule = trashed; docRule.conditions = [.init(field: .category, value: "document")]; docRule.steps = [.init(kind: .convert, value: "md")]
         rejects("Companion original protected", { _ = try trashPipeline.run(doc, rule: docRule, roots: roots, cancellation: AutomationCancellation()) }); check(fm.fileExists(atPath: doc.path), "Document source retained")
@@ -442,7 +475,7 @@ struct AutomationTests {
         picker.window!.orderFront(nil)
         let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: picker.window!.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
         check(picker.window!.performKeyEquivalent(with: escape) && !picker.window!.isVisible && !pickerCommitted, "Escape closes the format chooser without committing a batch")
-        let menu = FormatCatalog.menu(target: NSObject(), action: #selector(NSApplication.terminate(_:))); check(menu.items.count == 6 && menu.items.reduce(0) { $0 + ($1.submenu?.items.count ?? 0) } == 62, "Native category submenus")
+        let menu = FormatCatalog.menu(target: NSObject(), action: #selector(NSApplication.terminate(_:))); check(menu.items.count == 7 && menu.items.reduce(0) { $0 + ($1.submenu?.items.count ?? 0) } == 64, "Native category submenus")
         rulesWindow.refreshActivity()
         check(rulesWindow.activityTable.numberOfRows == runtime.activities.count, "Virtualized history retains all outcomes")
         check(rulesWindow.numberOfRows(in: rulesWindow.activityTable) == runtime.activities.count, "Activity uses native table data source")

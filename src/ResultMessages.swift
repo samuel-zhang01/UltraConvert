@@ -5,6 +5,42 @@ import Foundation
 enum ResultMessages {
     static func localized(_ raw: String) -> String {
         switch raw {
+        case "Video settings require MP4, MOV, MKV or M4V.":
+            return L("Video settings require MP4, MOV, MKV or M4V.")
+        case "The output does not match the selected video settings. No file was saved.":
+            return L("The output does not match the selected video settings. No file was saved.")
+        case "HEVC encoding is unavailable. Choose H.264 or install FFmpeg with libx265.":
+            return L("HEVC encoding is unavailable. Choose H.264 or install FFmpeg with libx265.")
+        case "Sound was removed. Only the first video track was exported.":
+            return L("Sound was removed. Only the first video track was exported.")
+        case "HEVC video may require a compatible player.":
+            return L("HEVC video may require a compatible player.")
+        case "This PDF is encrypted. Choose an unprotected copy.":
+            return L("This PDF is encrypted. Choose an unprotected copy.")
+        case "This PDF is damaged or incomplete. Export a fresh copy.":
+            return L("This PDF is damaged or incomplete. Export a fresh copy.")
+        case "This PDF exceeds the page or file size limit.":
+            return L("This PDF exceeds the page or file size limit.")
+        case "These pages are too large to export as images.":
+            return L("These pages are too large to export as images.")
+        case "No selectable text was found. Try PNG or JPEG for scanned pages.":
+            return L("No selectable text was found. Try PNG or JPEG for scanned pages.")
+        case "Some pages have no selectable text. Export images to keep their appearance.":
+            return L("Some pages have no selectable text. Export images to keep their appearance.")
+        case "Choose a UTF-8 text file.":
+            return L("Choose a UTF-8 text file.")
+        case "This text is too long for PDF export.":
+            return L("This text is too long for PDF export.")
+        case "The PDF could not preserve all the text.":
+            return L("The PDF could not preserve all the text.")
+        case "The PDF output could not be verified.":
+            return L("The PDF output could not be verified.")
+        case "Install Poppler to convert PDFs.":
+            return L("Install Poppler to convert PDFs.")
+        case "Each PDF page is exported as a separate image at 144 dpi.":
+            return L("Each PDF page is exported as a separate image at 144 dpi.")
+        case "Text only. Layout, images and links may change.":
+            return L("Text only. Layout, images and links may change.")
         // Conversion notes
         case "Already in the selected format; source retained without re-encoding.":
             return L("The file already matched the selected format. It was left in place without re-encoding.")

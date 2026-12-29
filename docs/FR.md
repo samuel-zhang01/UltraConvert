@@ -49,6 +49,24 @@ Choisissez un format de sortie compatible et activez **Qualité personnalisée**
 
 ![Estimation de 180 octets pour la conversion de Colour.png en WebP avec une qualité de 75](images/image-estimate-fr.png)
 
+Vous pouvez estimer la taille d’une image ou d’une vidéo compatible sans activer **Qualité personnalisée**.
+
+## Options vidéo
+
+Choisissez MP4, MOV, M4V ou MKV, puis **Options vidéo…**. H.264 offre une bonne compatibilité. HEVC peut réduire la taille du fichier. Limitez la résolution ou la fréquence d’images si nécessaire. **Sans audio** supprime le son de toutes les vidéos de la file. Cliquez sur **Appliquer**, puis vérifiez le récapitulatif. Les options sont conservées en cas de nouvelle tentative. Une nouvelle file reprend les options vidéo par défaut.
+
+![Options vidéo avec HEVC, une limite de 720p et le son désactivé](images/video-options-fr.png)
+
+## PDF et texte
+
+Choisissez **PNG** ou **JPEG** pour obtenir une image par page à 144 ppp. Les pages sont numérotées et regroupées dans un dossier. **TXT** extrait le texte sélectionnable, y compris du texte masqué. Relisez le fichier avant de le partager. La reconnaissance optique des caractères n’est pas intégrée. Pour créer un PDF, choisissez une image ou un fichier TXT en UTF-8. Chaque fichier donne un PDF distinct.
+
+Les règles créées avant la version 2.3 conservent leur périmètre initial. Pour inclure PDF ou TXT, sélectionnez explicitement le type de fichier dans **Format détecté**. Les règles de dossier doivent conserver le PDF d’origine. Pour obtenir un PDF à partir de fichiers TXT mélangés à d’autres documents, sélectionnez les fichiers TXT séparément.
+
+## Suivre la conversion
+
+Pour les conversions manuelles longues, la progression s’affiche dans une activité en direct ou la barre des menus. Les noms de fichiers restent privés. Pour désactiver cet affichage, décochez **Afficher la progression en dehors d’UltraConvert** dans **Options du lot**. Après une conversion réussie, appuyez sur **Retour** pour voir les résultats ou cliquez sur **Convertir à nouveau** pour créer une autre copie.
+
 ## Depuis le Finder
 
 Faites un clic secondaire sur les fichiers, puis choisissez **Services → Convertir ici avec UltraConvert — Choisir le format…**. Choisissez la catégorie et le format, puis cliquez sur **Vérifier la conversion**. L’app vérifie la compatibilité. Vous pouvez encore modifier vos choix avant de cliquer sur **Convertir**.

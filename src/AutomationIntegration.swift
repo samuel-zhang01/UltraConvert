@@ -37,16 +37,32 @@ extension ConverterApp {
         updater.workDidFinish()
         if waitingForAutomationQuit && automation?.running != true && (rulesController?.previewWorkCount ?? 0) == 0 { waitingForAutomationQuit = false; NSApp.reply(toApplicationShouldTerminate: true); return }
         rulesController?.refreshStatus()
+        refreshMenuBar()
+    }
+
+    func refreshMenuBar(progressOnly: Bool = false) {
+        let queue = queuePresenter.menuProgress
         let watching = automation?.keepsRunning == true
-        if StartupPolicy.needsMenuBarItem(rulesKeepRunning: watching, minimizedStartup: minimizedStartup) {
+        if queue != nil || StartupPolicy.needsMenuBarItem(rulesKeepRunning: watching, minimizedStartup: minimizedStartup) {
             if watcherStatusItem == nil {
                 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
                 item.button?.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: "UltraConvert")
                 item.button?.setAccessibilityLabel("UltraConvert")
                 watcherStatusItem = item
             }
-            let currentStatus = watching ? (automation?.status ?? L("Ready")) : L("Ready · converter minimized")
-            watcherStatusItem?.button?.toolTip = "UltraConvert · " + currentStatus
+            let currentStatus = queue?.label ?? (watching ? (automation?.status ?? L("Ready")) : L("Ready · converter minimized"))
+            let compact = queue?.compact ?? ""
+            watcherStatusItem?.length = compact.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
+            let button = watcherStatusItem?.button
+            button?.imagePosition = compact.isEmpty ? .imageOnly : .imageLeading
+            button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+            button?.title = compact
+            button?.toolTip = "UltraConvert · " + currentStatus
+            button?.setAccessibilityValue(currentStatus)
+            if progressOnly, let header = watcherStatusItem?.menu?.items.first {
+                header.title = currentStatus
+                return
+            }
             let menu = NSMenu()
             let state = NSMenuItem(title: currentStatus, action: nil, keyEquivalent: ""); state.isEnabled = false; menu.addItem(state); menu.addItem(.separator())
             addMenuItem(menu, L("Open Converter"), #selector(showConverter), symbol: "arrow.triangle.2.circlepath")
@@ -69,6 +85,7 @@ final class FormatPicker: NSWindowController {
     let cancel: RuleButton
     let review: RuleButton
     let choose: (String) -> Void
+    private let suggestsPDF: Bool
     private var lastChoices: [String: String] = [:]
 
     /// A filename can suggest a starting category. The converter still checks
@@ -80,11 +97,15 @@ final class FormatPicker: NSWindowController {
             return FormatCatalog.groups.firstIndex { $0.formats.contains(ext) }
         }
         guard let index = group(first), paths.dropFirst().allSatisfy({ group($0) == index }) else { return nil }
+        if FormatCatalog.groups[index].id == "pdf" {
+            return FormatCatalog.groups.firstIndex { $0.id == "image" }
+        }
         return index
     }
 
     init(count: Int, paths: [String] = [], choose: @escaping (String) -> Void) {
         self.choose = choose
+        suggestsPDF = !paths.isEmpty && paths.allSatisfy { URL(fileURLWithPath: $0).pathExtension.lowercased() == "pdf" }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = L("Convert Here with UltraConvert"); window.isReleasedWhenClosed = false
         selection = uiLabel(count == 1 ? L("1 file selected · Save beside the original") : L("%ld files selected · Save beside the originals", count), size: 13)
@@ -147,7 +168,7 @@ final class FormatPicker: NSWindowController {
     private func showAdvice() {
         guard let value = format.selectedItem?.representedObject as? String else { return }
         lastChoices[FormatCatalog.groups[max(0, category.indexOfSelectedItem)].id] = value
-        advice.stringValue = FormatCatalog.advice(value)
+        advice.stringValue = FormatCatalog.advice(value, fromPDF: suggestsPDF && ["png", "jpg", "jpeg", "txt"].contains(value))
         format.setAccessibilityHelp(advice.stringValue)
         InterfaceMotion.reveal(advice)
     }

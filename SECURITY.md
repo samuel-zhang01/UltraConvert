@@ -8,6 +8,8 @@ Report suspected vulnerabilities privately through this repository's **Security 
 
 UltraConvert runs local third-party parsers/encoders with your user permissions. It is **not an operating-system sandbox**, and input guards do not make hostile files safe. Use a disposable VM or isolated account for untrusted files. Keep Homebrew engines current; pinned Python-package auditing does not cover every native engine or codec.
 
+The queue widget is sandboxed. It receives processed counts, the total and a percentage. Turn off **Show progress outside UltraConvert** in Batch options to suppress external progress for manual jobs. PDF text extraction may expose hidden text or content outside the visible crop. Review the exported file before sharing. [PDF controls and limits](docs/PDF.md)
+
 Implemented controls include argument-array subprocess calls, content probing, resource restrictions, safe YAML/XML parsing, archive limits/traversal refusal, local document resource confinement, disabled GIS schema/style fetching, controlled ImageMagick coders/delegates, bounded diagnostics, process-group cancellation, output staging and installation ownership/rollback. Known boundaries and checks are in [docs/AUDIT.md](docs/AUDIT.md).
 
 Conversions have no app-level telemetry or upload path. Installation downloads dependencies. Conversion reports contain local paths, format notes and errors. Review them before sharing. New reports omit raw command logs and keep each source folder’s results separate when saving beside originals. Turn off **Batch options → Save a conversion report** before starting a manual batch to skip saving its report. This leaves existing reports, app preferences and folder rule activity in place.

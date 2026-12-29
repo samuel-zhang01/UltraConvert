@@ -17,6 +17,30 @@ enum InterfaceMotion {
             view.layoutSubtreeIfNeeded()
         }
     }
+    // Core Animation stores every CATransition under this key.
+    static let transitionKey = kCATransition
+    /// Crossfade the outgoing pane into its replacement without interpolating
+    /// text frames. Fast switches settle directly on the most recent selection.
+    static func transition(_ host: NSView?, reduceMotion: Bool? = nil) {
+        guard let host else { return }
+        let seconds = duration(reduceMotion: reduceMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        guard seconds > 0, host.window?.isVisible == true, !host.isHiddenOrHasHiddenAncestor else {
+            host.layer?.removeAnimation(forKey: transitionKey)
+            return
+        }
+        host.wantsLayer = true
+        guard let layer = host.layer else { return }
+        if layer.animation(forKey: transitionKey) != nil {
+            layer.removeAnimation(forKey: transitionKey)
+            return
+        }
+        let animation = CATransition()
+        animation.type = .fade
+        animation.duration = seconds
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(animation, forKey: transitionKey)
+    }
+
     static let revealKey = "UltraConvert.reveal"
     static func reveal(_ view: NSView, reduceMotion: Bool? = nil) {
         if view.alphaValue != 1 { view.alphaValue = 1 }
@@ -76,6 +100,9 @@ enum InterfaceMotion {
 // inspection, preservation rules and explicit Convert button remain in the path.
 extension ConverterApp: NSMenuDelegate {
     @objc func prepareConversion(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        guard !editingVideo else {
+            error.pointee = L("Finish editing video options before adding files.") as NSString; return
+        }
         let allowed = FormatCatalog.all.union(["choose"])
         guard let format = userData, allowed.contains(format) else {
             error.pointee = L("This format shortcut is unavailable.") as NSString; return
@@ -90,7 +117,9 @@ extension ConverterApp: NSMenuDelegate {
         }
         if format == "choose" {
             formatPicker = FormatPicker(count: paths.count, paths: paths, choose: { [weak self] target in
-                guard let self else { return }; guard !self.busy else { self.status.stringValue = L("A batch is running. Wait or cancel, then choose a format again."); return }; self.presetFormat = target; self.here = true; self.refreshDestination(); self.loadFiles(paths); self.showConverter()
+                guard let self else { return }
+                guard !self.editingVideo else { self.status.stringValue = L("Finish editing video options before adding files."); return }
+                guard !self.busy else { self.status.stringValue = L("A batch is running. Wait or cancel, then choose a format again."); return }; self.presetFormat = target; self.here = true; self.refreshDestination(); self.loadFiles(paths); self.showConverter()
             })
             formatPicker?.showWindow(nil); formatPicker?.window?.makeKeyAndOrderFront(nil); NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
             return
@@ -118,6 +147,7 @@ extension ConverterApp: NSMenuDelegate {
     }
 
     func resetOutcomes() {
+        pendingProgress = nil
         outcomeRefresh?.cancel(); outcomeRefresh = nil
         changedRows = []
         outcomes = [:]; outputBySource = [:]; failedPaths = []
@@ -131,6 +161,7 @@ extension ConverterApp: NSMenuDelegate {
     }
 
     func flushOutcomeChanges() {
+        displayPendingProgress()
         outcomeRefresh?.cancel(); outcomeRefresh = nil
         let valid = changedRows.filter { $0 < queueRows.count }
         changedRows = []
@@ -144,7 +175,7 @@ extension ConverterApp: NSMenuDelegate {
         guard !busy && !failedPaths.isEmpty else { return }
         // Recognition runs again before the user starts a retry; changed files
         // never bypass source fingerprints or the normal destination review.
-        loadFiles(failedPaths)
+        loadFiles(failedPaths, reviewing: formatRequests)
     }
 
     var selectedQueuePaths: [String] {

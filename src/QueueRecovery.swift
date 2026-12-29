@@ -6,6 +6,7 @@ struct QueueRecovery {
     let files: [String]
     let selection: [String]
     let targets: [String: String]
+    let videoOptions: VideoOptions
     let quality: [String: (custom: NSControl.StateValue, value: Double)]
     let formatRequests: [String: String]
     let crs: String
@@ -26,6 +27,7 @@ struct QueueRecovery {
         files = app.files
         selection = app.selectedQueuePaths
         targets = app.selectors.compactMapValues { $0.selectedItem?.representedObject as? String }
+        videoOptions = app.qualityControls["video"]?.videoOptions ?? VideoOptions()
         quality = app.qualityControls.mapValues { ($0.custom.state, $0.slider.doubleValue) }
         formatRequests = app.formatRequests
         crs = app.crs.stringValue
@@ -98,6 +100,7 @@ extension ConverterApp {
         for (key, control) in qualityControls {
             guard let saved = recovery.quality[key], recovery.targets[key] == control.target || pendingFormats[key] != nil else { continue }
             control.custom.state = saved.custom; control.slider.doubleValue = saved.value
+            if key == "video", recovery.targets[key] == control.target { control.videoOptions = recovery.videoOptions }
             control.refresh()
         }
         outputBySource = recovery.outputBySource.filter { unchanged.contains($0.key) }

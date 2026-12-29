@@ -70,9 +70,24 @@ final class CompressionControl: NSView {
     let skipNotice = uiLabel("", size: 13, color: .secondaryLabelColor)
     let sampleButton = NSButton(title: L("Estimate Size…"), target: nil, action: nil)
     let adjustment = NSStackView()
+    let videoButton = NSButton(title: L("Video Options…"), target: nil, action: nil)
+    let videoSummary = uiLabel("", size: 13, weight: .medium)
+    weak var formatAdvice: NSTextField?
+    var onPlanEdited: (() -> Void)?
+    var videoEditingFinished: (() -> Void)?
+    private let actions = NSStackView()
+    var videoOptions = VideoOptions()
+    private(set) var videoSheet: VideoOptionsSheet?
+    private var supportsVideoOptions: Bool { category == "video" && VideoOptions.targets.contains(target) }
+    var activeVideoOptions: VideoOptions { supportsVideoOptions ? videoOptions : VideoOptions() }
     var target: String {
         didSet {
-            if oldValue != target { activeCache = nil; describeQuality() }
+            if oldValue != target {
+                activeCache = nil
+                // Avoid a hidden audio omission after switching formats.
+                if !supportsVideoOptions { videoOptions = VideoOptions() }
+                describeQuality()
+            }
         }
     }
     var infos: [[String: Any]] { didSet { activeCache = nil } }
@@ -87,7 +102,8 @@ final class CompressionControl: NSView {
         let duration: Double?
         let size: Int64?
         let target: String
-        let quality: Int
+        let quality: Int?
+        var videoOptions = VideoOptions()
     }
     var sampleResult: (key: EstimateKey, text: String)?
     fileprivate var sampleDiagnostic: String?
@@ -100,13 +116,13 @@ final class CompressionControl: NSView {
         return active
     }
     var estimateKey: EstimateKey? {
-        guard let quality, conversionInfos.count == 1, let info = conversionInfos.first else { return nil }
+        guard conversionInfos.count == 1, let info = conversionInfos.first else { return nil }
         return EstimateKey(path: info["path"] as? String, fingerprint: info["fingerprint"] as? [Int64],
                            duration: info["duration"] as? Double, size: (info["size_bytes"] as? NSNumber)?.int64Value,
-                           target: target, quality: quality)
+                           target: target, quality: quality, videoOptions: activeVideoOptions)
     }
     var canSample: Bool {
-        guard quality != nil, estimateAction != nil, conversionInfos.count == 1 else { return false }
+        guard estimateAction != nil, conversionInfos.count == 1 else { return false }
         if category == "image" { return CompressionQuality.images.contains(target) }
         return category == "video" && CompressionQuality.video.contains(target)
             && CompressionQuality.total("duration", infos: conversionInfos) != nil
@@ -134,15 +150,53 @@ final class CompressionControl: NSView {
             ? L("Encode a temporary copy at this quality, measure it, then discard it.")
             : L("Encode short temporary samples to estimate the size at this quality.")
         sampleButton.setAccessibilityHelp(sampleButton.toolTip)
-        let stack = NSStackView(views: [skipNotice, header, adjustment, sampleButton, estimate]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 5
+        videoButton.target = self
+        videoButton.action = #selector(editVideoOptions)
+        actions.spacing = 8
+        actions.addArrangedSubview(videoButton)
+        actions.addArrangedSubview(sampleButton)
+        actions.addArrangedSubview(NSView())
+        let stack = NSStackView(views: [skipNotice, header, adjustment, actions, videoSummary, estimate])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = category == "video" ? 4 : 5
+        if category == "video" {
+            stack.setCustomSpacing(3, after: header)
+            adjustment.spacing = 2
+        }
         pin(stack, in: self, inset: 0)
-        for view in [skipNotice, header, adjustment, estimate] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        for view in [skipNotice, header, adjustment, actions, videoSummary, estimate] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         estimate.isSelectable = true
         describeQuality()
         refresh()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     @objc func requestEstimate() { if canSample && sampleButton.isEnabled { estimateAction?(self) } }
+    @objc func editVideoOptions() {
+        guard supportsVideoOptions, !isHidden, videoButton.isEnabled, videoSheet == nil,
+              let window, window.attachedSheet == nil else { return }
+        let requestedTarget = target
+        let sheet = VideoOptionsSheet(target: target, count: conversionInfos.count, options: videoOptions)
+        guard let panel = sheet.window else { return }
+        videoSheet = sheet
+        // Keep the controller alive even if an incoming Finder request replaces
+        // its row. A detached row must never apply a draft to the next queue.
+        window.beginSheet(panel) { [weak self] response in
+            guard let self, self.videoSheet === sheet else { return }
+            self.videoSheet = nil
+            defer { self.videoEditingFinished?() }
+            guard self.window != nil, !self.isHidden, self.target == requestedTarget, self.videoButton.isEnabled else { return }
+            if response == .OK, self.videoOptions != sheet.draft {
+                self.videoOptions = sheet.draft
+                self.onPlanEdited?()
+                InterfaceMotion.layout(self.window?.contentView ?? self) { self.refresh() }
+                InterfaceMotion.reveal(self.videoSummary)
+                if !self.videoSummary.isHidden { self.videoSummary.scrollToVisible(self.videoSummary.bounds) }
+            }
+            self.window?.makeFirstResponder(self.videoButton)
+        }
+    }
+
     func persist() {
         pendingSave?.cancel(); pendingSave = nil
         var saved = preferences.dictionary(forKey: "compressionQuality") as? [String: Int] ?? [:]
@@ -150,6 +204,7 @@ final class CompressionControl: NSView {
         preferences.set(saved, forKey: "compressionQuality")
     }
     @objc func changed(_ sender: NSControl) {
+        onPlanEdited?()
         if sender === custom {
             persist()
             // NSStackView visibility changes must settle before revealing the
@@ -226,14 +281,39 @@ final class CompressionControl: NSView {
             valueLabel.stringValue = "\(Int(slider.doubleValue.rounded())) / 100"
         }
         slider.setAccessibilityValueDescription(valueLabel.stringValue)
-        estimate.isHidden = !supported || custom.state == .off
         let showSample = canSample
-        sampleButton.isHidden = estimate.isHidden || !showSample
+        let showDefaultResult = showSample && sampleResult != nil && quality == nil
+        estimate.isHidden = !supported || (custom.state == .off && !showDefaultResult)
+        sampleButton.isHidden = !showSample
         sampleButton.title = sampleResult == nil ? L("Estimate Size…") : L("Estimate Again…")
         if showSample {
             sampleButton.setAccessibilityLabel(L("%@ (%@)", sampleButton.title, target.uppercased()))
         }
+        videoButton.isHidden = !supportsVideoOptions
+        actions.isHidden = videoButton.isHidden && sampleButton.isHidden
+        let options = activeVideoOptions.summary
+        videoSummary.isHidden = options.isEmpty
+        videoSummary.stringValue = options
+        // Replace generic format guidance with the actual encoding choices
+        // and result. Keep it available in Help, including for VoiceOver.
+        let compact = supportsVideoOptions && (!options.isEmpty || (showSample && sampleResult != nil))
+        formatAdvice?.isHidden = compact && !isHidden
+        if supportsVideoOptions {
+            let help = options.isEmpty ? L("Change the codec, resolution, frame rate, encoding speed or audio for this queue.") : options
+            videoButton.toolTip = [help, compact ? formatAdvice?.stringValue : nil].compactMap { $0 }.joined(separator: "\n")
+            videoButton.setAccessibilityHelp(videoButton.toolTip)
+            videoButton.setAccessibilityLabel(L("Video options for %@", target.uppercased()))
+        }
         estimate.toolTip = nil
+        if showDefaultResult, let sampleResult {
+            if sampleResult.key == estimateKey {
+                showEstimate(sampleResult.text)
+                estimate.toolTip = sampleDiagnostic
+            } else {
+                showEstimate(L("Settings or source changed. Estimate again for this selection."))
+            }
+            return
+        }
         guard supported, let quality else { showEstimate(""); return }
         guard !active.isEmpty || infos.isEmpty else {
             showEstimate(L("No output will be created for this group."))
@@ -289,6 +369,7 @@ final class CompressionControl: NSView {
         custom.isEnabled = available
         slider.isEnabled = available
         sampleButton.isEnabled = available
+        videoButton.isEnabled = available && supportsVideoOptions && !infos.isEmpty
     }
 
     func revealEstimate() {
@@ -311,12 +392,17 @@ final class CompressionControl: NSView {
 
 extension CompressionControl.EstimateKey {
     var arguments: [String]? {
-        guard let path, !path.isEmpty, (1...100).contains(quality) else { return nil }
+        guard let path, !path.isEmpty else { return nil }
         let mode: String
         if CompressionQuality.images.contains(target) { mode = "--estimate-image-size" }
         else if CompressionQuality.video.contains(target) { mode = "--estimate-video-size" }
         else { return nil }
-        var args = [mode, "--progress", "--to", target, "--quality", String(quality)]
+        var args = [mode, "--progress", "--to", target]
+        if let quality {
+            guard (1...100).contains(quality) else { return nil }
+            args += ["--quality", String(quality)]
+        }
+        args += videoOptions.arguments(for: target)
         if let fingerprint {
             guard fingerprint.count == 4 else { return nil }
             args.append("--source-fingerprint=" + fingerprint.map(String.init).joined(separator: ":"))
@@ -345,6 +431,14 @@ extension CompressionControl.EstimateKey {
 }
 
 extension ConverterApp {
+    /// A result footer can reduce the available height after conversion.
+    /// Avoid stealing the user's scroll position in a multi-category batch.
+    func ensureEstimateVisible() {
+        guard selectors.count == 1, let control = qualityControls.values.first,
+              !control.isHidden, !control.estimate.isHidden, control.sampleResult != nil else { return }
+        control.revealEstimate()
+    }
+
     func estimateSize(_ control: CompressionControl) {
         guard !busy, control.canSample, let key = control.estimateKey, let args = key.arguments else { return }
         let previousStatus = status.stringValue
@@ -392,8 +486,12 @@ extension ConverterApp {
     func flushQualityPreferences() { for control in qualityControls.values { control.persist() } }
     var qualityArguments: [String] {
         flushQualityPreferences()
-        return ["image", "audio", "video"].flatMap { category in
+        var args = ["image", "audio", "video"].flatMap { category in
             qualityControls[category]?.quality.map { ["--quality-" + category, String($0)] } ?? []
         }
+        if let video = qualityControls["video"], !video.isHidden, !video.conversionInfos.isEmpty {
+            args += video.activeVideoOptions.arguments(for: video.target)
+        }
+        return args
     }
 }

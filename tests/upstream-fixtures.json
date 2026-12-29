@@ -370,5 +370,15 @@
     "name": "tika/testWMV_WMV2.wmv",
     "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testWMV_WMV2.wmv",
     "sha256": "60084bf1d83c48fa33c46a0d51346b11a62a3a8112fa7cf1115479cd96f42353"
+  },
+  {
+    "name": "cpython/requirements.txt",
+    "url": "https://raw.githubusercontent.com/python/cpython/8a0b9914d495f4e95ccf449d6abbc2a5c9727531/Doc/requirements.txt",
+    "sha256": "c05c67663655c6a4f4997d6d1efac79a940a046039a240a02eed96da74a53cb7"
+  },
+  {
+    "name": "w3c/dummy.pdf",
+    "url": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+    "sha256": "3df79d34abbca99308e79cb94461c1893582604d68329a41fd4bec1885e6adb4"
   }
 ]

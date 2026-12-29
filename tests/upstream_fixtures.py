@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from test_conversion import sha
 
 MANIFEST = Path(__file__).with_name("upstream-fixtures.json")
-HOSTS = {"raw.githubusercontent.com", "samples.ffmpeg.org", "www.gutenberg.org"}
+HOSTS = {"raw.githubusercontent.com", "samples.ffmpeg.org", "www.gutenberg.org", "www.w3.org"}
 
 
 def fetch(row, work):
@@ -52,12 +52,13 @@ def fetch(row, work):
 
 
 def external_inputs(work):
-    """Create another route matrix from six independent public samples."""
+    """Create another route matrix from independent public samples."""
 
     names = {
         "geo": "gdal/point.geojson",
         "config": "cpython/boolean.toml",
         "image": "Pillow/hopper.png",
+        "pdf": "w3c/dummy.pdf",
         "document": "pandoc/README.md",
         "video": "tika/testVideo_3s.mp4",
         "audio": "file-type/fixture.wav",

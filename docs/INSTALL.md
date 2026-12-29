@@ -29,6 +29,10 @@ Open UltraConvert from Applications afterward. The runtime-first order protects 
 
 Normal cask removal also retains Finder actions so upgrades can preserve them. To remove this app’s owned actions as well, use `brew uninstall --zap --cask ultraconvert`. This tap’s optional cleanup still preserves preferences, saved rules, converted files and unrelated Finder actions.
 
+## PDF tools
+
+New installations include [Poppler](https://formulae.brew.sh/formula/poppler) for [PDF conversion](PDF.md). After an in-app update, check **Help → Check Setup…**. If Poppler is missing, upgrade the Homebrew runtime as shown above or rerun the current full installer for a manual installation. If you only need the missing PDF tools, run `brew install poppler`, then check setup again. Text to PDF also uses Calibre, and image conversion uses ImageMagick.
+
 ## Manual installer
 
 **Keep the installer folder together.** The script installs the conversion tools alongside the app. Use these steps to install the app, engines and Finder actions.
@@ -51,7 +55,7 @@ The native app targets macOS 13+. Hands-on checks run on Apple Silicon/macOS 27.
 
 ## Build from source
 
-Install Homebrew first. If Apple’s Command Line Tools are missing, run `xcode-select --install` and finish Apple’s installer. Then run these commands.
+Install Homebrew and Xcode 27.3 or newer. The source build needs the macOS 27.3 SDK to compile the queue widget. Check the selected SDK with `xcrun --sdk macosx --show-sdk-version`. The prebuilt app does not require Xcode. Then run these commands.
 
 ```sh
 git clone https://github.com/samuel-zhang01/UltraConvert.git

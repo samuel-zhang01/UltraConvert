@@ -125,13 +125,16 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         heading.widthAnchor.constraint(equalTo: contents.widthAnchor).isActive = true
         queueSurface.translatesAutoresizingMaskIntoConstraints = false
         queueSurface.onDrop = { [weak self] paths in self?.appendFiles(paths) }
-        queueSurface.canAccept = { [weak self] in self?.busy == false }
+        queueSurface.canAccept = { [weak self] in self?.busy == false && self?.editingVideo == false }
+        queueSurface.browse = { [weak self] in self?.pickFiles() }
         contents.addArrangedSubview(queueSurface)
         queueSurface.widthAnchor.constraint(equalTo: contents.widthAnchor).isActive = true
         queueSurface.heightAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
-        let empty = NSStackView(views: [uiSymbol("square.and.arrow.down", size: 32),
-                                      uiLabel(L("Drop files here"), size: 17, weight: .medium),
-                                      uiLabel(L("or press ⌘O to choose files"), size: 13, color: .secondaryLabelColor)])
+        let dropIcon = uiSymbol("plus.rectangle.on.folder", size: 34)
+        dropIcon.contentTintColor = .controlAccentColor
+        let empty = NSStackView(views: [dropIcon,
+                                      uiLabel(L("Drop files or click to browse"), size: 17, weight: .medium),
+                                      uiLabel(L("Add files with ⌘O"), size: 13, color: .secondaryLabelColor)])
         empty.orientation = .vertical; empty.spacing = 10
         empty.translatesAutoresizingMaskIntoConstraints = false
         queueSurface.addSubview(empty)
@@ -172,7 +175,8 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         refreshClearButton()
         removeFilesButton.toolTip = L("Press Delete to remove selected files from the queue. Originals are kept.")
         removeFilesButton.setAccessibilityHelp(removeFilesButton.toolTip)
-        let actions = NSStackView(views: [removeFilesButton, NSView(), clearFilesButton])
+        let actions = queueActions
+        for child in [removeFilesButton, NSView(), clearFilesButton] { actions.addArrangedSubview(child) }
         actions.spacing = 8
         contents.addArrangedSubview(actions)
         actions.widthAnchor.constraint(equalTo: contents.widthAnchor).isActive = true
@@ -206,7 +210,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
             formats.bottomAnchor.constraint(equalTo: canvas.bottomAnchor)
         ])
         formatHint.font = .systemFont(ofSize: 17, weight: .medium)
-        let explanation = uiLabel(L("Choose one format per file type."), size: 13, color: .secondaryLabelColor)
+        let explanation = uiLabel(L("We’ll show what works with your files."), size: 13, color: .secondaryLabelColor)
         explanation.alignment = .center
         formatEmpty = NSStackView(views: [uiSymbol("slider.horizontal.3", size: 32), formatHint, explanation])
         formatEmpty.orientation = .vertical; formatEmpty.spacing = 10
@@ -219,9 +223,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         holder.widthAnchor.constraint(equalTo: card.contents.widthAnchor).isActive = true
         NSLayoutConstraint.activate([
             holder.heightAnchor.constraint(greaterThanOrEqualToConstant: 184),
-            // Centre with the drop target, which has a 24-point actions row
-            // and an 8-point gap underneath it.
-            formatEmpty.centerYAnchor.constraint(equalTo: holder.centerYAnchor, constant: -16),
+            formatEmpty.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
             formatEmpty.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
             formatEmpty.widthAnchor.constraint(lessThanOrEqualTo: holder.widthAnchor, constant: -10)
         ])
@@ -348,6 +350,11 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         optionsBody.addArrangedSubview(skipSame)
         optionsBody.addArrangedSubview(openAfter)
         optionsBody.addArrangedSubview(saveReports)
+        showQueue.state = preferences.bool(forKey: "hideQueueProgress") ? .off : .on
+        showQueue.target = self; showQueue.action = #selector(queueOptionChanged)
+        showQueue.toolTip = L("Longer conversions show counts or a percentage in a Live Activity or the menu bar. File names stay private.")
+        showQueue.setAccessibilityHelp(showQueue.toolTip)
+        optionsBody.addArrangedSubview(showQueue)
         let concurrency = NSStackView(views: [uiLabel(L("Convert"), size: 13, color: .secondaryLabelColor), jobs]); concurrency.spacing = 10
         optionsBody.addArrangedSubview(concurrency)
         let concurrencyNote = uiLabel(L("Convert two files at a time for most batches. Choose one for large videos or maps to use less memory."), size: 13)
@@ -459,7 +466,13 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         statusIcon.contentTintColor = phase == .attention ? .systemOrange : (phase == .complete ? .systemGreen : .secondaryLabelColor)
         let count = pendingFormats.isEmpty ? readyCount : 0
         start.isEnabled = canConvert
-        start.title = phase == .converting ? L("Converting…") : (count > 0
+        let finished = (phase == .complete || phase == .attention) && !showingPlan && !publishedURLs.isEmpty && !reveal.isHidden
+        // Return reveals the finished export. Repeating the job is explicit.
+        let primary = finished ? reveal : start
+        let secondary = finished ? start : reveal
+        if !secondary.keyEquivalent.isEmpty { secondary.keyEquivalent = "" }
+        if primary.keyEquivalent != "\r" { primary.keyEquivalent = "\r" }
+        start.title = finished ? L("Convert Again") : phase == .converting ? L("Converting…") : (count > 0
             ? (count == 1 ? L("Convert %ld File", count) : L("Convert %ld Files", count))
             : L("Convert"))
         start.setAccessibilityLabel(start.title)
@@ -469,11 +482,15 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         summary.isHidden = summary.stringValue.isEmpty
         removeFilesButton.isEnabled = !busy && !fileTable.selectedRowIndexes.isEmpty
         refreshClearButton()
+        queueActions.isHidden = files.isEmpty && clearedQueue == nil
+        removeFilesButton.isHidden = files.isEmpty
+        reviewDestination.isHidden = files.isEmpty
         retryButton.isHidden = busy || failedPaths.isEmpty
         queueSurface.needsDisplay = true
     }
 
     func refreshQueue() {
+        pendingProgress = nil
         outcomeRefresh?.cancel(); outcomeRefresh = nil; changedRows = []
         queueRows = !infos.isEmpty ? infos : files.map { ["path": $0, "name": URL(fileURLWithPath: $0).lastPathComponent] }
         rowByPath = [:]
@@ -487,7 +504,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         formatPlaceholder.isHidden = !selectors.isEmpty
         formatsScroll.isHidden = selectors.isEmpty
         formatReviewHint.isHidden = selectors.count <= 1
-        formatHint.stringValue = phase == .inspecting ? L("Recognising formats…") : (files.isEmpty ? L("Choose files first") : L("No compatible formats"))
+        formatHint.stringValue = phase == .inspecting ? L("Recognising formats…") : (files.isEmpty ? L("Available formats") : L("No compatible formats"))
         refreshPresentation()
     }
 
@@ -523,6 +540,8 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
                 detail = phase == .attention ? L("Not inspected · see status below") : L("Detecting file type…")
             } else if outcomes[path]?.failed == true {
                 detail = L("%@ · Last attempt failed · Space for details", conversion)
+            } else if category == "pdf", let pages = item["pages"] as? Int, pages > 1 {
+                detail = L("%@ · %ld pages", conversion, pages)
             } else {
                 detail = "\(conversion) · \(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)"
             }
@@ -567,7 +586,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
     func tableViewSelectionDidChange(_ notification: Notification) { refreshPresentation() }
 
     func appendFiles(_ added: [String]) {
-        guard !busy else { return }
+        guard !busy, !editingVideo else { return }
         let combined = uniquePaths(files + added)
         guard combined.count <= 1000 else {
             status.stringValue = L("Select at most 1,000 files per batch.")
@@ -586,7 +605,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     @objc func clearFiles() {
-        guard !busy, !files.isEmpty else { return }
+        guard !busy, !editingVideo, !files.isEmpty else { return }
         clearedQueue = QueueRecovery(self)
         for control in qualityControls.values { control.pendingSave?.cancel() }
         files = []; infos = []; readyCount = 0; fileIcons = [:]
@@ -629,6 +648,12 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         return FormatCatalog.sameFormat(format, target)
     }
 
+    func planEditedAfterConversion() {
+        guard !busy, !showingPlan, !outcomes.isEmpty else { return }
+        refreshPlan()
+        fileTable.reloadData()
+    }
+
     // Recompute when the plan changes, never on selection or progress ticks.
     func refreshPlan() {
         if !showingPlan && !outcomes.isEmpty {
@@ -668,7 +693,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         updateFormatNavigation()
         if let advice = formatExplanations[category] {
             let surround = qualityControls[category]?.infos.contains { ($0["channels"] as? Int ?? 0) > 2 } ?? false
-            let text = FormatCatalog.advice(format, surround: surround)
+            let text = FormatCatalog.advice(format, surround: surround, fromPDF: category == "pdf")
             if text != advice.stringValue {
                 advice.stringValue = text
                 InterfaceMotion.reveal(advice)
@@ -743,7 +768,19 @@ final class RoundedCard: NSView {
 final class FileDropView: NSView {
     var onDrop: (([String]) -> Void)?
     var canAccept: (() -> Bool)?
-    var isEmpty = true
+    var browse: (() -> Void)?
+    var isEmpty = true { didSet { if isEmpty != oldValue { window?.invalidateCursorRects(for: self) } } }
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if isEmpty && canAccept?() == true { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return isEmpty ? self : hit
+    }
+    override func mouseDown(with event: NSEvent) {
+        if isEmpty && canAccept?() == true { browse?() } else { super.mouseDown(with: event) }
+    }
     private var hovering = false
     override init(frame: NSRect) {
         super.init(frame: frame)

@@ -67,6 +67,14 @@ import AppKit
         app.applyStartupPresentation(launchedAtLogin: true, hasFiles: false, restoringUpdate: false)
         expect(app.minimizedStartup && !app.window.isVisible)
         expect(app.watcherStatusItem != nil)
+        let sharedItem = app.watcherStatusItem
+        app.queuePresenter.start(total: 4) { app.refreshMenuBar(progressOnly: true) }
+        app.queuePresenter.advance(processed: 2)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        expect(app.watcherStatusItem === sharedItem && sharedItem?.button?.title == "2/4")
+        expect(sharedItem?.menu?.items.first?.title == "2 of 4 files processed")
+        app.queuePresenter.stop()
+        expect(app.watcherStatusItem === sharedItem && sharedItem?.button?.title == "")
         let titles = app.watcherStatusItem?.menu?.items.map(\.title) ?? []
         expect(titles.contains("Open Converter") && titles.contains("Settings…") && titles.contains("Quit UltraConvert"))
         app.showConverter()

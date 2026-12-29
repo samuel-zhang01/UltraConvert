@@ -1,3 +1,8 @@
+# UltraConvert 2.3.0 preview
+
+The [latest interface review and measurements](audits/2.3.0-preview.md) cover video settings, PDF export, queue progress, accessibility and recovery.
+
+
 # UltraConvert 2.2.0 interface review
 
 Independent reviewers checked the converter, queue recovery, reporting and the English and French guides against a 9.5/10 release target. These are heuristic ratings for the reviewed paths. They describe what reviewers could verify from the source, AppKit tests and captured windows. They do not predict first-time user success.

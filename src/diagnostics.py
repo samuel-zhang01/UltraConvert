@@ -16,6 +16,7 @@ PROBES = {
     "FFprobe": ("ffprobe", "-version"),
     "ImageMagick": ("magick", "-version"),
     "Pandoc": ("pandoc", "--version"),
+    "Poppler": ("pdfinfo", "-v"),
     "Calibre": ("ebook-convert", "--version"),
     "Monkey's Audio": ("mac",),
 }
@@ -30,6 +31,16 @@ def repair_message():
 
 
 def probe(name, args):
+    if name != "Poppler":
+        return _probe_tool(name, args)
+    # Use a single row for the suite, but actually launch each linked tool.
+    commands = (args, ("pdftocairo", "-v"), ("pdftotext", "-v"))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(commands)) as pool:
+        checks = list(pool.map(lambda command: _probe_tool(name, command), commands))
+    return next((row for row in checks if not row["ok"]), checks[0])
+
+
+def _probe_tool(name, args):
     try:
         executable = tool(args[0])
         with tempfile.TemporaryFile() as log:

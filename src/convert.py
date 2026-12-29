@@ -20,6 +20,7 @@ import threading
 import time
 import uuid
 import zipfile
+from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -27,16 +28,26 @@ from defusedxml import ElementTree
 
 import compression_profiles as compression
 import guards
+import pdf_tools
 import structured
 from runtime_tools import engine_environment, runtime_environment, tool
 
 FORMATS = {
     "geo": "geojson gpkg shp kml kmz gpx gml wkt".split(),
     "image": "png jpg jpeg heic webp tiff bmp ico icns avif".split(),
-    "document": "docx odt rtf md html tex epub mobi azw3".split(),
+    "document": "docx odt rtf md html tex epub mobi azw3 txt".split(),
+    "pdf": ["pdf"],
     "video": "mp4 mov webm mkv avi gif m4v 3gp flv ts mts m2ts wmv ogv mpg mpeg mxf vob".split(),
     "audio": "mp3 wav flac aac m4a ogg wma aiff alac opus ape wv".split(),
     "config": "json yaml yml plist toml".split(),
+}
+# Plans describe groups. Each input still gets its own narrower target list.
+PLAN_TARGETS = {
+    **FORMATS,
+    "video": FORMATS["video"] + FORMATS["audio"],
+    "image": FORMATS["image"] + ["pdf"],
+    "document": FORMATS["document"] + ["pdf"],
+    "pdf": pdf_tools.TARGETS,
 }
 ALIASES = {
     "tif": "tiff",
@@ -99,7 +110,7 @@ for key in (
     os.environ[key] = ENGINE_ENV[key]
 
 
-def run(args, cwd=None, log=None, timeout=21600, progress=None):
+def run(args, cwd=None, log=None, timeout=21600, progress=None, strict=False):
     if CANCEL.is_set():
         raise InterruptedError("Conversion cancelled")
     args = [tool(args[0]), *map(str, args[1:])]
@@ -189,7 +200,7 @@ def run(args, cwd=None, log=None, timeout=21600, progress=None):
         raise InterruptedError("Conversion cancelled")
     if timed_out:
         raise TimeoutError(f"{Path(args[0]).name} exceeded the conversion time limit")
-    if process.returncode:
+    if process.returncode or (strict and stderr.strip()):
         detail = stderr.strip() or stdout.strip() or "conversion failed"
         raise RuntimeError(f"{Path(args[0]).name}: {detail[:2000]}")
     return stdout
@@ -334,7 +345,10 @@ def inspect(path, *, expected_fingerprint=None):
         fmt, category, media = None, None, None
         parsed_json = False
         data = None
-        if head.startswith(b"PK") and zipfile.is_zipfile(path):
+        if head.startswith(b"%PDF-"):
+            fmt, category = "pdf", "pdf"
+            info["pages"] = len(pdf_tools.pages(path, run))
+        elif head.startswith(b"PK") and zipfile.is_zipfile(path):
             guards.validate_archive(path)
             with zipfile.ZipFile(path) as archive:
                 names = archive.namelist()
@@ -362,6 +376,10 @@ def inspect(path, *, expected_fingerprint=None):
             if head[68:72] not in (b"GPKG", b"GP10", b"GP11"):
                 raise ValueError("This SQLite database is not a GeoPackage")
             fmt, category = "gpkg", "geo"
+        if not fmt and ext == "txt" and b"\0" not in head:
+            # Treat printable markup in plain text as literal, never linked content.
+            pdf_tools.read_text(path)
+            fmt, category = "txt", "document"
         if not fmt and (head.lstrip().startswith(b"<") or b"<plist" in head):
             try:
                 with path.open("rb") as stream:
@@ -452,9 +470,13 @@ def inspect(path, *, expected_fingerprint=None):
         if not fmt and not av and ext in FORMATS["config"]:
             fmt, category = ext, "config"
         if not fmt and not av and ext in FORMATS["document"]:
+            if ext == "txt":
+                raise ValueError(pdf_tools.ENCODING)
             if ext not in ("md", "html", "tex"):
                 raise ValueError(f"Missing or invalid {ext.upper()} file header")
             fmt, category = ext, "document"
+        if not fmt and not av and ext == "pdf":
+            raise ValueError(pdf_tools.INVALID)
         if not fmt:
             short_aac = ext == "aac" and metadata.st_size <= 4 * 1024 * 1024
             media = probe(path, measure_aac=short_aac)
@@ -505,6 +527,8 @@ def inspect(path, *, expected_fingerprint=None):
                     f"Recognised {container}; no configured conversion profile for this format"
                 )
         targets = list(FORMATS[category])
+        if category in ("pdf", "image") or fmt == "txt":
+            targets = list(PLAN_TARGETS[category])
         if category == "video":
             media = media or probe(path)
             if any(s["codec_type"] == "audio" for s in media.get("streams", [])):
@@ -646,7 +670,8 @@ def _redirected_review_folder(folder, review):
 
 def image_convert(source, fmt, dest, target, stage, execute, quality=None):
     notes = []
-    # A safe basename prevents ImageMagick treating brackets/colons in filenames as image syntax.
+    # ImageMagick expands %d even inside a destination directory. Use paths
+    # relative to the private working directory and prefix option-like names.
     link = stage / f".uc-input.{fmt}"
     link.symlink_to(source)
     try:
@@ -657,7 +682,10 @@ def image_convert(source, fmt, dest, target, stage, execute, quality=None):
             notes.append(
                 "ICNS input uses the native macOS image representation; original icon size variants may be collapsed."
             )
-        if target == "icns":
+        if target == "pdf":
+            pdf_tools.image_to_pdf(actual, dest, execute)
+            notes.append("Destination flattens transparency onto white.")
+        elif target == "icns":
             iconset = stage / "_icon.iconset"
             iconset.mkdir()
             for size in (16, 32, 128, 256, 512):
@@ -667,7 +695,7 @@ def image_convert(source, fmt, dest, target, stage, execute, quality=None):
                     execute(
                         [
                             "magick",
-                            str(actual) + "[0]",
+                            "./" + actual.name + "[0]",
                             "-auto-orient",
                             "-resize",
                             f"{px}x{px}",
@@ -677,23 +705,23 @@ def image_convert(source, fmt, dest, target, stage, execute, quality=None):
                             "center",
                             "-extent",
                             f"{px}x{px}",
-                            str(iconset / name),
+                            "./" + iconset.name + "/" + name,
                         ]
                     )
             execute(["iconutil", "-c", "icns", str(iconset), "-o", str(dest)])
             shutil.rmtree(iconset)
             notes.append("ICNS generated at standard macOS icon sizes; first source image is used.")
         else:
-            args = ["magick", str(actual), "-auto-orient"]
+            args = ["magick", "./" + actual.name, "-auto-orient"]
             if target in ("jpg", "jpeg", "bmp"):
                 args += ["-background", "white", "-alpha", "remove", "-alpha", "off"]
                 notes.append("Destination flattens transparency onto white.")
             if target == "ico":
                 args += ["-resize", "256x256", "-define", "icon:auto-resize=256,128,64,48,32,16"]
-            execute([*args, *compression.image_options(target, quality), str(dest)])
+            execute([*args, *compression.image_options(target, quality), "./" + dest.name])
             outputs = [p for p in stage.glob(f"*.{target}") if p not in (actual, link)]
             for path in outputs:
-                execute(["magick", "identify", "-ping", str(path)])
+                execute(["magick", "identify", "-ping", "./" + path.name])
             if len(outputs) > 1:
                 notes.append(
                     "Multi-image source exported as numbered image files; keep the bundle together."
@@ -711,11 +739,15 @@ def primary_video_seconds(media):
         if stream.get("codec_type") == "video" and not stream.get("disposition", {}).get(
             "attached_pic"
         ):
-            return compression.media_metadata({"streams": [stream]}).get("duration")
+            return compression.stream_seconds(media, stream)
     return None
 
 
-def media_convert(source, dest, target, stage, execute, quality=None, sample=None, info=None):
+def media_convert(
+    source, dest, target, stage, execute, quality=None, sample=None, info=None, video_settings=None
+):
+    if video_settings and target not in compression.ADVANCED_CONTAINERS:
+        raise ValueError(compression.VIDEO_TARGET_ERROR)
     start = sample[0] if sample else 0
     # Unindexed transport streams can seek *after* the previous keyframe,
     # leaving all or part of a four-second sample audio-only. Decode a
@@ -748,8 +780,13 @@ def media_convert(source, dest, target, stage, execute, quality=None, sample=Non
     notes = [
         "Media export uses the first video/audio stream; subtitles, attachments and extra tracks are not retained. Lossy formats re-encode."
     ]
-    channel_options = []
     channels = (info or {}).get("channels", 0)
+    if video_settings:
+        if video_settings.muted and channels:
+            notes = ["Sound was removed. Only the first video track was exported."]
+        if video_settings.codec == "hevc":
+            notes.append("HEVC video may require a compatible player.")
+    channel_options = []
     if channels > 2 and target in ("mp3", "wma", "wmv", "mpg", "mpeg", "vob", "3gp"):
         channel_options = ["-ac", "2"]
         notes.append(f"{target.upper()} uses a stereo mix of the {channels}-channel source.")
@@ -868,14 +905,29 @@ def media_convert(source, dest, target, stage, execute, quality=None, sample=Non
             elif target == "flv":
                 args += ["-f", "flv"]
         args = compression.override_options(args, compression.video_options(target, quality))
-        execute(
-            base
-            + args
-            + channel_options
-            + (["-t", f"{sample[1]:.6f}"] if sample else [])
-            + [str(dest)]
-        )
+        if video_settings:
+            args = video_settings.options(target, args)
+        try:
+            execute(
+                base
+                + args
+                + channel_options
+                + (["-t", f"{sample[1]:.6f}"] if sample else [])
+                + [str(dest)]
+            )
+        except RuntimeError as exc:
+            if (
+                video_settings
+                and video_settings.codec == "hevc"
+                and "Unknown encoder 'libx265'" in str(exc)
+            ):
+                raise ValueError(
+                    "HEVC encoding is unavailable. Choose H.264 or install FFmpeg with libx265."
+                ) from exc
+            raise
     data = probe(dest)
+    if video_settings:
+        video_settings.verify(data)
     required = "audio" if target in FORMATS["audio"] else "video"
     if not any(s["codec_type"] == required for s in data.get("streams", [])):
         raise ValueError(f"Output has no {required} stream")
@@ -899,8 +951,7 @@ def estimate_image(info, target, quality):
     """Use the normal image encoder in a private, disposable directory."""
     if info["error"] or info["category"] != "image" or target not in compression.IMAGE_TARGETS:
         raise ValueError("Choose one supported image and a lossy image format.")
-    if compression.validate_quality(quality) is None:
-        raise ValueError("Choose a custom quality before estimating size.")
+    compression.validate_quality(quality)
     source = _estimate_source(info)
     deadline = time.monotonic() + 30
 
@@ -930,12 +981,14 @@ def estimate_image(info, target, quality):
     return {"estimated_bytes": sum(sizes), "output_count": len(sizes)}
 
 
-def estimate_video(info, target, quality, progress=None):
+def estimate_video(info, target, quality, progress=None, video_settings=None):
     if info["error"] or info["category"] != "video" or target not in compression.VIDEO_TARGETS:
         raise ValueError("Choose one supported video and a lossy video format.")
-    if compression.validate_quality(quality) is None:
-        raise ValueError("Choose a custom quality before estimating size.")
+    compression.validate_quality(quality)
     duration = info.get("duration")
+    muted = video_settings is not None and video_settings.muted
+    if muted:
+        duration = info.get("video_duration") or duration
     if (
         type(duration) not in (int, float)
         or not math.isfinite(duration)
@@ -967,9 +1020,20 @@ def estimate_video(info, target, quality, progress=None):
                 quality,
                 sample,
                 info=info,
+                video_settings=video_settings,
             )
             seconds = compression.media_metadata(sample_probe).get("duration", 0)
-            if not 0 < seconds <= sample[1] + 1 or seconds < sample[1] * 0.8:
+            # A muted full clip may end before its container when the audio
+            # runs longer and the source omits picture timing (e.g. WebM).
+            # We measured every encoded byte in this case. Keep all duration
+            # checks for partial samples, which are extrapolated.
+            audio_tail = (
+                muted
+                and len(samples) == 1
+                and info.get("channels")
+                and not info.get("video_duration")
+            )
+            if not 0 < seconds <= sample[1] + 1 or (not audio_tail and seconds < sample[1] * 0.8):
                 raise ValueError("A sample could not be read near its requested position.")
             # A full-length audio track can mask missing picture frames
             # after a seek, making a partial sample look complete.
@@ -995,6 +1059,16 @@ def document_convert(source, fmt, dest, target, stage, execute):
         "Document conversion preserves content structure where supported; exact pagination, fonts and complex layouts may change. DRM-protected ebooks are unsupported."
     ]
     actual, actual_fmt = source, fmt
+    if fmt == "txt":
+        if target == "pdf":
+            pdf_tools.text_to_pdf(source, dest, execute)
+            return notes
+        if target == "txt":
+            pdf_tools.read_text(source)
+            shutil.copyfile(source, dest)
+            return []
+        actual, actual_fmt = stage / ".uc-text.html", "html"
+        pdf_tools.text_template(pdf_tools.read_text(source), actual, preformatted=False)
     if fmt in ("mobi", "azw3"):
         actual, actual_fmt = stage / ".uc-input.epub", "epub"
         execute(["ebook-convert", str(source), str(actual)])
@@ -1076,10 +1150,30 @@ def document_convert(source, fmt, dest, target, stage, execute):
             for value in node:
                 images(value)
 
-    images(ast)
+    if target != "txt":
+        images(ast)
     ast_path = stage / ".uc-document.json"
     ast_path.write_text(json.dumps(ast))
-    if target in ("mobi", "azw3"):
+    if target == "txt":
+        execute(
+            [
+                "pandoc",
+                str(ast_path),
+                "--sandbox",
+                "--fail-if-warnings",
+                "-f",
+                "json",
+                "-t",
+                "plain",
+                "--wrap=none",
+                "-o",
+                str(dest),
+            ]
+        )
+        if not pdf_tools.read_text(dest).strip():
+            raise ValueError(pdf_tools.NO_TEXT)
+        notes = [pdf_tools.PLAIN]
+    elif target in ("mobi", "azw3"):
         intermediate = stage / ".uc-output.epub"
         execute(
             [
@@ -1131,7 +1225,12 @@ def document_convert(source, fmt, dest, target, stage, execute):
                 os.devnull,
             ]
         )
-    for path in (stage / ".uc-input.epub", stage / ".uc-output.epub", ast_path):
+    for path in (
+        stage / ".uc-input.epub",
+        stage / ".uc-output.epub",
+        stage / ".uc-text.html",
+        ast_path,
+    ):
         path.unlink(missing_ok=True)
     if (stage / "_embedded").exists():
         shutil.rmtree(stage / "_embedded")
@@ -1247,6 +1346,7 @@ def convert_one(
     progress=False,
     omit_report=False,
     reviewed=False,
+    video_settings=None,
 ):
     source = Path(info["path"])
     label = guards.output_name(source.stem)
@@ -1269,6 +1369,8 @@ def convert_one(
         if CANCEL.is_set():
             raise InterruptedError("Conversion cancelled")
         compression.validate_quality(quality)
+        if video_settings and target not in compression.ADVANCED_CONTAINERS:
+            raise ValueError(compression.VIDEO_TARGET_ERROR)
         if quality is not None:
             result["quality"] = quality
             result["quality_applied"] = False
@@ -1291,10 +1393,13 @@ def convert_one(
             extension = "m4a" if target == "alac" else target
             dest = stage / f"{label}.{extension}"
             progress_duration = info.get("duration")
+            muted = video_settings is not None and video_settings.muted
+            if muted:
+                progress_duration = info.get("video_duration") or progress_duration
             if target in FORMATS["audio"]:
                 progress_duration = info.get("audio_duration") or progress_duration
 
-            def execute(args):
+            def execute(args, *, timeout=21600, strict=False):
                 if progress and args[0] == "ffmpeg" and progress_duration:
                     return run(
                         [
@@ -1315,7 +1420,7 @@ def convert_one(
                             }
                         ),
                     )
-                return run(args, cwd=stage, log=result["commands"])
+                return run(args, cwd=stage, log=result["commands"], timeout=timeout, strict=strict)
 
             cat = info["category"]
             if cat == "config":
@@ -1337,11 +1442,22 @@ def convert_one(
                 )
             elif cat in ("audio", "video"):
                 result["notes"], encoded = media_convert(
-                    source, dest, target, stage, execute, quality, info=info
+                    source,
+                    dest,
+                    target,
+                    stage,
+                    execute,
+                    quality,
+                    info=info,
+                    video_settings=video_settings,
                 )
+                if video_settings:
+                    result["video_settings"] = asdict(video_settings)
                 if target in FORMATS["video"] and target != "gif":
-                    if info.get("channels") and not any(
-                        s.get("codec_type") == "audio" for s in encoded["streams"]
+                    if (
+                        not muted
+                        and info.get("channels")
+                        and not any(s.get("codec_type") == "audio" for s in encoded["streams"])
                     ):
                         raise ValueError("The video lost its audio track. No output was saved.")
                     expected = info.get("video_duration")
@@ -1352,13 +1468,15 @@ def convert_one(
                         raise ValueError(
                             "The encoded video is less than half its original length. Check the source timestamps. No output was saved."
                         )
+            elif cat == "pdf":
+                result["notes"] = pdf_tools.export(source, dest, target, info["pages"], execute)
             elif cat == "document":
                 result["notes"] = document_convert(
                     source, info["format"], dest, target, stage, execute
                 )
             if quality is not None:
                 result["quality_applied"] = compression.supported(cat, target)
-                result["notes"].append(compression.note(cat, target, quality))
+                result["notes"].append(compression.note(cat, target, quality, muted=muted))
             outputs = [
                 p for p in stage.rglob("*") if p.is_file() and p.suffix.lower() == f".{extension}"
             ]
@@ -1473,7 +1591,29 @@ def main():
             type=quality_argument,
             help=f"Override --quality for {category} source files",
         )
+    video_group = parser.add_argument_group("Video settings for MP4, MOV, MKV and M4V")
+    video_help = {
+        "codec": "Video encoder (default H.264)",
+        "size": "Maximum resolution, e.g. 720 for 1280x720. Adapts to portrait without upscaling.",
+        "speed": "Encoder preset (default fast). Slower presets spend more time on compression.",
+        "fps": "Frame rate ceiling. Slower sources keep their frame rate.",
+        "audio": "Convert the first audio track to AAC if present (default), or remove all sound.",
+    }
+    for key, choices in compression.VIDEO_CHOICES.items():
+        video_group.add_argument(f"--video-{key}", choices=choices, help=video_help[key])
     args = parser.parse_args()
+    overrides = {
+        key: value
+        for key in compression.VIDEO_CHOICES
+        if (value := getattr(args, f"video_{key}")) is not None
+    }
+    video_settings = compression.VideoSettings(**overrides) if overrides else None
+    if video_settings and (
+        args.inspect
+        or args.estimate_image_size
+        or (args.to and args.to not in compression.ADVANCED_CONTAINERS)
+    ):
+        parser.error(compression.VIDEO_TARGET_ERROR)
     if not args.files:
         parser.error("Select at least one file")
     if len(args.files) > guards.MAX_FILES:
@@ -1481,8 +1621,8 @@ def main():
     if args.here and args.output:
         parser.error("Choose either --here or --output")
     estimating = args.estimate_video_size or args.estimate_image_size
-    if estimating and (len(args.files) != 1 or not args.to or args.quality is None):
-        parser.error("Size estimation needs one file, --to FORMAT and --quality")
+    if estimating and (len(args.files) != 1 or not args.to):
+        parser.error("Size estimation needs one file and --to FORMAT")
     if args.source_fingerprint is not None and not estimating:
         parser.error("--source-fingerprint requires a size estimate")
     if args.review and (estimating or args.inspect):
@@ -1523,6 +1663,7 @@ def main():
                     info,
                     args.to,
                     args.quality,
+                    video_settings=video_settings,
                     progress=(
                         lambda index, total: emit(
                             {"event": "estimating", "sample": index + 1, "total": total}
@@ -1551,9 +1692,7 @@ def main():
         try:
             plan = json.loads(guards.bounded_read(args.plan, 64 * 1024))
             if not isinstance(plan, dict) or any(
-                k not in FORMATS
-                or not isinstance(v, str)
-                or v not in FORMATS[k] + (FORMATS["audio"] if k == "video" else [])
+                k not in PLAN_TARGETS or not isinstance(v, str) or v not in PLAN_TARGETS[k]
                 for k, v in plan.items()
             ):
                 raise ValueError("Plan must map known categories to supported format names")
@@ -1561,6 +1700,8 @@ def main():
             parser.error(str(exc))
     else:
         plan = {}
+    if video_settings and (args.to or plan.get("video")) not in compression.ADVANCED_CONTAINERS:
+        parser.error(compression.VIDEO_TARGET_ERROR)
     destination = (args.output or Path(files[0]).parent).expanduser().absolute()
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")
     batches = {}
@@ -1655,6 +1796,7 @@ def main():
                 args.progress and len(infos) == 1,
                 args.no_report,
                 bool(review),
+                video_settings if info["category"] == "video" else None,
             ): i
             for i, info in enumerate(infos)
         }

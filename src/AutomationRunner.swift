@@ -56,7 +56,7 @@ final class NativeAutomationEngine: AutomationEngine {
         guard let object = try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any], let files = object["files"] as? [[String: Any]], let file = files.first else { throw AutomationIssue(L("The conversion engine returned an invalid inspection.")) }
         if let error = file["error"] as? String { throw AutomationIssue(ResultMessages.localized(error)) }
         guard let format = file["format"] as? String, let category = file["category"] as? String, let targets = file["targets"] as? [String] else { throw AutomationIssue(L("Could not recognise this file.")) }
-        return .init(url: url, format: format, category: category, targets: targets)
+        return .init(url: url, format: format, category: category, targets: targets, pages: file["pages"] as? Int)
     }
     func convert(_ file: RecognizedFile, to format: String, staging: URL, cancellation: AutomationCancellation) throws -> URL {
         guard file.targets.contains(format) else {
@@ -168,8 +168,15 @@ final class AutomationPipeline {
         try validateOriginalActions(file, rule: rule)
         var name = url.deletingPathExtension().lastPathComponent, format = file.format
         var targets = Set(file.targets)
+        var pageImages: Int?
         for step in rule.steps {
             if step.kind == .convert {
+                if pageImages != nil {
+                    throw AutomationIssue(L("A companion-file bundle cannot feed another conversion block. Keep one conversion block for this file."))
+                }
+                if format == "pdf", ["png", "jpg", "jpeg"].contains(step.value), let pages = file.pages, pages > 1 {
+                    pageImages = pages
+                }
                 guard targets.contains(step.value) else { throw AutomationIssue(L("This file cannot convert from %@ to %@. No files changed.", format.uppercased(), step.value.uppercased())) }
                 format = step.value
                 targets = FormatCatalog.targets(after: format, hasAudio: !targets.isDisjoint(with: FormatCatalog.audioFormats))
@@ -182,7 +189,8 @@ final class AutomationPipeline {
         case .archive: original = L("Move the original to archive: %@", rule.archiveFolder)
         case .trash: original = L("Send the original to Trash (recoverable in Finder).")
         }
-        let planned = L("Planned output: %@.%@", name, FormatCatalog.outputExtension(format))
+        let planned = pageImages.map { L("Planned folder: %@ · %ld page images", name + "-" + format, $0) }
+            ?? L("Planned output: %@.%@", name, FormatCatalog.outputExtension(format))
         let lines = [
             L("Matches rule: %@", rule.name), detected, source, planned,
             L("Save in: %@", rule.destination), L("After success: %@", original), "",
@@ -262,6 +270,9 @@ final class AutomationPipeline {
         }
     }
     private func validateOriginalActions(_ file: RecognizedFile, rule: WatchRule) throws {
+        if file.category == "pdf", rule.originalPolicy != .keep {
+            throw AutomationIssue(L("Keep the original PDF so you can check every exported page."))
+        }
         if rule.originalPolicy != .keep && ["geo", "document"].contains(file.category) { throw AutomationIssue(L("Geospatial and document originals may have companion files. Use Keep original for this category.")) }
         if ["geo", "document"].contains(file.category) && !rule.steps.contains(where: { $0.kind == .convert }) { throw AutomationIssue(L("Add a conversion block for documents and geospatial files so companion resources are preserved.")) }
     }

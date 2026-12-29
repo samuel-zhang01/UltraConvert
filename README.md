@@ -1,11 +1,13 @@
 <p align="center"><img src="assets/logo.png" width="92" alt=""></p>
 <h1 align="center">UltraConvert</h1>
 <p align="center"><strong>One batch. A different format for every kind of file.</strong><br>
-Convert audio, video, images, documents, maps and data locally on your Mac.</p>
+Convert audio, video, images, PDFs, documents, maps and data locally on your Mac.</p>
 
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#convert-your-first-file">First conversion</a> ·
+  <a href="#fine-tune-a-video">Video</a> ·
+  <a href="docs/PDF.md">PDF</a> ·
   <a href="#convert-from-finder">Finder</a> ·
   <a href="#automate-a-folder">Folder rules</a> ·
   <a href="docs/USAGE.md">User guide</a> ·
@@ -21,9 +23,11 @@ Convert audio, video, images, documents, maps and data locally on your Mac.</p>
 
 UltraConvert is a native Mac app built with Swift and AppKit. It checks the files you add and shows compatible choices for each category. Conversion runs on your Mac without an account, file uploads or telemetry. Finder shortcuts and folder rules are optional.
 
+> **Development preview · 2.3.0** — The new PDF tools, advanced video settings and Live Activities described here are in the source build. The [latest published release](https://github.com/samuel-zhang01/UltraConvert/releases/latest) may have different controls.
+
 ## Install
 
-The app targets **macOS 13 or later**. Some conversion tools may require a newer system. The universal app is signed with Developer ID and notarized by Apple. Local testing covers Apple Silicon. Intel hardware remains untested.
+The app targets **macOS 13 or later**. Some conversion tools may require a newer system. The published universal app is signed with Developer ID and notarized by Apple. Local testing covers Apple Silicon. Intel hardware remains untested.
 
 ### Homebrew installation
 
@@ -66,11 +70,11 @@ Open **Help → Getting Started…** any time. Press **⌘1–4** to switch topi
 
 ## Check the size before converting
 
-Pick a supported output such as WebP, MP3 or MP4 and turn on **Custom quality**. Move the slider toward **Smaller file** or **Higher quality**. Try it with just [Colour.png](examples/Colour.png) set to WebP.
+Try [Colour.png](examples/Colour.png) with **WebP** selected. Click **Estimate Size…** to measure the default output. To adjust compression, turn on **Custom quality** and move the slider toward **Smaller file** or **Higher quality**.
 
 | What you’re converting | How to check the size |
 | --- | --- |
-| Audio | Drag the slider. The estimate uses the track duration and target bitrate. |
+| Audio | Turn on **Custom quality** and drag the slider. The estimate uses the track duration and target bitrate. |
 | One image | Click **Estimate Size…** to measure a temporary copy. |
 | One video | Click **Estimate Size…** to sample up to 12 seconds. The full video can differ. |
 
@@ -82,6 +86,26 @@ After changing image or video quality, click **Estimate Again…**. The estimate
 ![WebP at quality 75, with a measured estimate of 180 bytes for the 510-byte sample](docs/images/image-estimate.png)
 
 </details>
+
+## Fine-tune a video
+
+Choose **MP4**, **MOV**, **M4V** or **MKV** and click **Video Options…**. For a smaller, silent copy of a screen recording, try **720p**, **24 fps** and **No audio**. Click **Apply**, check the summary and estimate the size before converting. Leave **H.264** selected for broad compatibility.
+
+![Video Options for an MP4 export with HEVC, a 720p limit, up to 24 fps, very fast encoding and no audio](docs/images/video-options.png)
+
+These settings apply to the videos in this queue. **Retry Failed** keeps your choices. **Restore Defaults** resets them. [How each video setting works](docs/USAGE.md#video-options)
+
+## Work with PDFs
+
+- **PDF → PNG or JPEG** saves one image per page. A multipage document gets one folder with numbered images.
+- **PDF → TXT** extracts existing text. Check for hidden text before sharing. Scans may require OCR in another app.
+- **Image or TXT → PDF** creates a separate PDF for each input file. A multipage TIFF stays together.
+
+[PDF examples, setup and limits](docs/PDF.md) · [Plain text and ebook formats](docs/USAGE.md#formats)
+
+## Follow a conversion
+
+Longer manual jobs show a count or percentage in a Live Activity or the menu bar. File names stay private. To hide it, open **Batch options** (⌘B) and turn off **Show progress outside UltraConvert**. After a successful export, **Return** shows the results in Finder. **Convert Again** starts another copy.
 
 ## Convert from Finder
 
@@ -119,7 +143,7 @@ The interface follows your Mac’s language. [Switch UltraConvert to French](doc
 
 ## Supported formats
 
-[Explore all 62 format names](docs/USAGE.md#formats) across six categories. You can also extract audio from video with a soundtrack. Read the [preservation limits](docs/USAGE.md#preservation-limits) before converting files with multiple tracks, complex layouts or important metadata.
+[Explore all 64 format names](docs/USAGE.md#formats) across seven categories. You can also extract audio from video with a soundtrack. Read the [preservation limits](docs/USAGE.md#preservation-limits) before converting files with multiple tracks, complex layouts or important metadata.
 
 ## Help and troubleshooting
 
@@ -147,7 +171,7 @@ brew upgrade --cask --greedy samuel-zhang01/ultraconvert/ultraconvert
 
 ## Development and verification
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Interface reviews](docs/UX-AUDIT.md) · [Local checks](docs/local-ci.md) · [Conversion tests](docs/audits/2026-12-22-formats.md) · [Release evidence](evidence/releases) · [Signing and distribution](docs/MACOS-RELEASE.md)
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Interface reviews](docs/UX-AUDIT.md) · [Local checks](docs/local-ci.md) · [2.3.0 preview checks](docs/audits/2.3.0-preview.md) · [Conversion tests](docs/audits/2026-12-22-formats.md) · [Release evidence](evidence/releases) · [Signing and distribution](docs/MACOS-RELEASE.md)
 
 ## Licence and upstream source
 

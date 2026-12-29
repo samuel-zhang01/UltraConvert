@@ -61,7 +61,7 @@ An MP3 shortcut can apply to a recording but cannot turn a photo into audio. Cho
 
 If a format shortcut is missing, check **System Settings → Keyboard → Keyboard Shortcuts → Services** and enable the named UltraConvert shortcut. For a misleading extension or a mixed selection that Finder cannot categorise, use the general Quick Actions or Add Files; content inspection still runs in the app.
 
-For the full format list, use **Services → Convert Here with UltraConvert — Choose Format…**. Pick Audio, Video, Images, Documents, Geospatial or Structured data, choose a format and click **Review Conversion**. The initial category is a suggestion based on the filenames. You can switch categories without losing your choices in that picker. The app recognises the selection and checks compatibility before you click Convert. In the app, right-click a queue row → **Review Only Selected Files Here as → category → format**; only formats compatible with every selected file are shown. This prepares the selected files for review; click Convert to start.
+For the full format list, use **Services → Convert Here with UltraConvert — Choose Format…**. Pick Audio, Video, Images, Documents, Geospatial, Structured data or PDF, choose a format and click **Review Conversion**. The initial category is a suggestion based on the filenames. You can switch categories without losing your choices in that picker. The app recognises the selection and checks compatibility before you click Convert. In the app, right-click a queue row → **Review Only Selected Files Here as → category → format**; only formats compatible with every selected file are shown. This prepares the selected files for review; click Convert to start.
 
 macOS does not expose nested submenus through Quick Actions or Services. [Apple documents that Services have no submenus](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/SysServices/Articles/properties.html). A custom nested Finder menu would require a separately enabled Finder Sync extension scoped to selected folders; UltraConvert uses supported Services and the grouped picker.
 
@@ -95,7 +95,7 @@ General, Updates and Finder use a native toolbar. The selected pane is remembere
 
 ## Quality and estimated sizes
 
-Below a supported image, audio or video format selector, enable **Custom quality**. Each source category has an independent slider. Leaving it off preserves the existing encoder profiles. Quality runs from 1 (smaller) to 100 (higher quality), using each codec’s native quality or bitrate setting; it is not a percentage of the original file’s size, and 100 does not guarantee losslessness.
+For a single supported image or video, click **Estimate Size…** even at the default settings. To adjust compression or estimate audio, enable **Custom quality**. Each source category has an independent slider. Leaving it off preserves the existing encoder profiles. Quality runs from 1 (smaller) to 100 (higher quality), using each codec’s native quality or bitrate setting; it is not a percentage of the original file’s size, and 100 does not guarantee losslessness.
 
 Supported custom images: JPEG/JPG, WebP, AVIF and HEIC. Supported custom audio: MP3, AAC/M4A, Opus, OGG and WMA. Most video formats use custom quality; GIF and MXF keep their fixed profiles. Lossless and document/data/geospatial targets keep their standard profiles.
 
@@ -116,6 +116,30 @@ Custom media profiles use 48 kHz audio to avoid unsupported bitrate combinations
 **Will skip** marks files already in the selected format. The Convert button counts only pending files and stays disabled when every file matches. Change the target or open **Batch options** and turn off **Skip files already in target format**. After a conversion, the report for the last run stays available while the queue previews your next settings.
 
 The quality panel excludes skipped files from estimates. Estimated sizes include the original size and an approximate smaller/larger comparison. The actual size can differ. Short audio clips can be larger than their bitrate estimate because of file overhead.
+
+## Video options
+
+Choose MP4, MOV, MKV or M4V for a video. Click **Video Options…** and review the choices before pressing **Apply**. **Cancel** discards edits. **Restore Defaults** takes effect when you click **Apply**.
+
+| Control | How to choose |
+| --- | --- |
+| Video codec | H.264 is the default. HEVC (H.265) can produce smaller files but needs a compatible player and FFmpeg with libx265. |
+| Maximum resolution | Keep the original or fit the picture within 480p, 720p, 1080p, 1440p or 2160p. The box turns for portrait video. Smaller sources stay small. |
+| Maximum frame rate | Keep the original timing or set a ceiling of 24, 25, 30, 50 or 60 fps. A slower source stays slower. |
+| Encoding speed | Fast is the default. Very fast can save time. Medium or Slow can reduce size at a given quality. |
+| Audio | Keep the first audio stream as AAC or choose **No audio** to mute every video in this group. |
+
+![A video estimate and the applied options in the format column](images/video-estimate.png)
+
+The options belong to this queue. Adding or removing files, undoing Clear or retrying a failure keeps the choices for the same eligible target. A fresh queue starts with default video options. The separate quality slider can remember a value. Changing the options invalidates the old estimate. Coding very large frames with Slow HEVC can exceed the 30-second limit per sample. Try a faster setting or convert without an estimate.
+
+## Following progress
+
+A manual conversion lasting over a second can display progress outside the window. For one audio or video encode the percentage follows the encoder when timing is known. For batches the count includes processed failures and skipped files. Check the final queue for individual outcomes. File names and paths are excluded from this display.
+
+On macOS 27.3 or later the system can show a Live Activity in the menu bar or Dynamic Island on supported Macs. If the app cannot start one it uses its menu bar item. Turn off **Batch options → Show progress outside UltraConvert** to disable both for manual jobs. The folder watcher keeps its own menu controls.
+
+Once results are available after success, press **Return** to show them in Finder. Click **Convert Again** to repeat the conversion. Changing the plan returns the default action to **Convert**.
 
 ## Folder rules
 
@@ -184,16 +208,21 @@ For an unresolved issue, [open a GitHub issue](https://github.com/samuel-zhang01
 
 ## Formats
 
-Every listed entry passed a representative encode/decode round trip. Conversions stay within compatible categories. Videos with a soundtrack can also become audio. This is not a claim that every codec, malformed file, GIS schema, or document layout is supported.
+Every listed entry passed a representative round trip. Videos with a soundtrack can become audio. Images and plain text can become PDFs. A PDF can become PNG, JPG, JPEG or TXT. [PDF limits and examples](PDF.md) This is not a claim that every codec, malformed file, GIS schema, or document layout is supported.
 
 | Category | Input and output formats |
 | --- | --- |
 | Geospatial | geojson, gpkg, shp, kml, kmz, gpx, gml, wkt |
 | Images | png, jpg, jpeg, heic, webp, tiff, bmp, ico, icns, avif |
-| Documents and ebooks | docx, odt, rtf, md, html, tex, epub, mobi, azw3 |
+| Documents and ebooks | docx, odt, rtf, md, html, tex, epub, mobi, azw3, txt |
+| Portable documents | pdf |
 | Video | mp4, mov, webm, mkv, avi, gif, m4v, 3gp, flv, ts, mts, m2ts, wmv, ogv, mpg, mpeg, mxf, vob |
 | Audio | mp3, wav, flac, aac, m4a, ogg, wma, aiff, alac, opus, ape, wv |
 | Structured data | json, yaml, yml, plist, toml |
+
+Rules created before 2.3 keep their old input scope. To add PDF or TXT, use **Detected format is** and choose that format explicitly. A new rule can match either file type by name. Preview the rule with a sample before enabling it.
+
+A folder rule for PDFs must keep the original. Make a page-image conversion the last conversion in the rule, because multiple images stay together in one folder. You can still rename that folder.
 
 ### Preservation limits
 
@@ -245,5 +274,12 @@ UC_ENGINE="$HOME/Library/Application Support/UltraConvert/src/convert.py"
 "$UC_PY" "$HOME/Library/Application Support/UltraConvert/src/diagnostics.py"
 ```
 
-Mixed-category batches use a JSON `--plan` file such as `{"image":"webp","audio":"opus","video":"mp4","document":"docx","geo":"gpkg","config":"yaml"}`. Pass each path as a separate quoted argument. Use `--` before file paths that start with `-`. Conversion exit codes: 0 success, 1 per-file failure, 2 invalid invocation, 130 cancelled. Setup-check exit codes: 0 available, 1 needs attention.
+For an HEVC export with no audio, set the same options for the estimate and the conversion. Omit `--quality` to use the default profile.
+
+```sh
+ultraconvert-engine --estimate-video-size --to mp4 --video-codec hevc --video-size 720 --video-fps 24 --video-speed veryfast --video-audio mute -- "clip.mkv"
+ultraconvert-engine --here --to mp4 --video-codec hevc --video-size 720 --video-fps 24 --video-speed veryfast --video-audio mute -- "clip.mkv"
+```
+
+Mixed-category batches use a JSON `--plan` file such as `{"image":"webp","audio":"opus","video":"mp4","document":"docx","geo":"gpkg","config":"yaml","pdf":"png"}`. Pass each path as a separate quoted argument. Use `--` before file paths that start with `-`. Conversion exit codes: 0 success, 1 per-file failure, 2 invalid invocation, 130 cancelled. Setup-check exit codes: 0 available, 1 needs attention.
 

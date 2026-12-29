@@ -159,9 +159,22 @@ extension AppUpdater: SPUUpdaterDelegate {
 #endif
 
 extension ConverterApp {
+    // A one-shot handoff, separate from persistent preferences. Only the
+    // exact typed choices for the restored target can be reused.
+    func takeUpdateVideoOptions(restoring target: String?) -> VideoOptions? {
+        let key = "updateRestoreVideo"
+        defer { preferences.removeObject(forKey: key) }
+        guard let target, VideoOptions.targets.contains(target),
+              let saved = preferences.dictionary(forKey: key),
+              saved["target"] as? String == target,
+              let data = saved["options"] as? Data, data.count < 1024 else { return nil }
+        return try? JSONDecoder().decode(VideoOptions.self, from: data)
+    }
+
     func startUpdater() {
         updater.blockedReason = { [weak self] in
             guard let self else { return L("UltraConvert is closing.") }
+            if self.editingVideo { return L("Apply or cancel Video Options before updating.") }
             return UpdateSafety.reason(manualBusy: self.busy, automationBusy: self.automation?.running == true, previewCount: self.rulesController?.previewWorkCount ?? 0, unsavedRule: self.rulesController?.hasUnsavedChanges ?? false, pendingJobs: self.automation?.pendingCount ?? 0)
         }
         updater.beforeRelaunch = { [weak self] in
@@ -170,6 +183,12 @@ extension ConverterApp {
             self.preferences.set(Array((self.files + self.pendingFiles).prefix(10_000)), forKey: "updateRestoreFiles")
             self.preferences.set(self.outputURL?.path, forKey: "updateRestoreDestination")
             self.preferences.set(self.formatRequests, forKey: "updateRestoreFormats")
+            self.preferences.removeObject(forKey: "updateRestoreVideo")
+            if let video = self.qualityControls["video"], self.formatRequests["video"] == video.target,
+               video.activeVideoOptions != VideoOptions(),
+               let data = try? JSONEncoder().encode(video.activeVideoOptions) {
+                self.preferences.set(["target": video.target, "options": data], forKey: "updateRestoreVideo")
+            }
             self.rememberConversionOptions()
             self.preferences.synchronize()
         }
