@@ -1,0 +1,71 @@
+{
+  "version": "2.3.0",
+  "source_commit": "d763bf64838a39297a8a34f19cece8913d28dd0c",
+  "native_source_fingerprint": "04d0beea89d801ec4681e7d18c8d6feeb3a4072506328010974a3673df71a772",
+  "test_execution": "Local macOS 27.3.1 arm64",
+  "github_hosted_runner_used": false,
+  "local_ci": {
+    "python_tests": 198,
+    "additional_tests": 50,
+    "native_suites_passed": true,
+    "generated_routes_passed": 976,
+    "public_seed_routes_passed": 976,
+    "upstream_cases_passed": 74,
+    "format_count": 64,
+    "edge_cases_passed": 17,
+    "queue_stress_rows": [
+      1000,
+      1000
+    ],
+    "source_checks": [
+      "Ruff lint and format",
+      "Bandit (configured checks)",
+      "pip-audit"
+    ]
+  },
+  "signing": {
+    "app": "Developer ID Application",
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ],
+    "app_notarized": true,
+    "app_ticket_stapled": true,
+    "gatekeeper_accepted": true,
+    "dmg_signed": true,
+    "dmg_separately_notarized": false,
+    "sparkle_feed_and_archive_verified": true
+  },
+  "verified_downloads_sha256": {
+    "RELEASE-METADATA.json": "f1f0b777d189406ebaf483ed3e8b7e0046f3c288ce5f004223169defa51a3846",
+    "SHA256SUMS.txt": "02cca8beebcfaaf97debd219822fa10c2886435b289401b0caf6d8de9db60eae",
+    "UltraConvert-2.3.0-macos-universal.dmg": "566c1b3b7cbc899a34dc49f300b9f5c0bd52351ca8e15a574809c328fc736092",
+    "UltraConvert-2.3.0-macos-universal.zip": "619766a8e2cc68295d3f13b31d91185d8ee557da241c1f1dcbe5c5d0c4d361cc",
+    "UltraConvert-2.3.0-source.tar.gz": "d19b8898553a10d2f0ffe4c802c002f02f4bf022d703d99525a31e4d9077a9aa",
+    "UltraConvert-2.3.0-update-macos-universal.zip": "6e96fe452d319ddd61a26e60fca28119cc20693f9d1206874aed8783a7bacd3f",
+    "appcast.xml": "f0b1115bcba5d1129fdaa1f1db18fa113cffe310c0101f08d19b7342bb695d21"
+  },
+  "homebrew_upgrade": {
+    "previous_version": "2.2.0",
+    "tap_commit": "62148748591ab5e21e97a63cce9a5fc4a933f0d2",
+    "runtime_test_passed": true,
+    "installed_app_matches_update": true,
+    "setup_passed": true,
+    "preferences_preserved": true,
+    "rules_preserved": true,
+    "open_selection_reopened_and_verified": true,
+    "installed_conversion_checks": [
+      "PDF pages and text",
+      "PNG to PDF",
+      "muted HEVC and estimate",
+      "mixed batch with collisions and reports"
+    ],
+    "installed_app_verified_current_against_public_feed": true,
+    "setup_checks_passed": 11
+  },
+  "limits": [
+    "Intel hardware untested",
+    "Physical Dynamic Island untested",
+    "Homebrew upgrade, not an in-app installation"
+  ]
+}

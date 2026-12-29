@@ -1,7 +1,8 @@
-# UltraConvert 2.3.0 preview
+# UltraConvert 2.3.0
 
 The [latest interface review and measurements](audits/2.3.0-preview.md) cover video settings, PDF export, queue progress, accessibility and recovery.
 
+The [2.3.0 release checks](../evidence/releases/2.3.0.json) cover all seven downloads, the signed update feed and the Homebrew upgrade from 2.2.0. The installed app passed all 11 setup checks and confirmed that 2.3.0 was current. The upgrade test reopened the queued selection and verified its settings. Homebrew itself does not restore the queue.
 
 # UltraConvert 2.2.0 interface review
 
