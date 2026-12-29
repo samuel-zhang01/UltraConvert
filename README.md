@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/logo.png" width="96" alt="UltraConvert icon"></p>
 <h1 align="center">UltraConvert</h1>
 <p align="center">Convert files locally on your Mac. Keep your originals.</p>
-<p align="center"><a href="https://github.com/samuel-zhang01/UltraConvert/actions/workflows/ci.yml"><img src="https://github.com/samuel-zhang01/UltraConvert/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a></p>
+<p align="center"><a href="docs/FR.md">Guide en français</a> · <a href="LICENSE">MIT License</a> · <a href="docs/local-ci.md">Local verification</a></p>
 
 UltraConvert is a native **Swift/AppKit macOS app** for images, audio, video, documents, ebooks, maps and structured data. Add one file or a mixed batch, choose compatible formats, and save beside the originals or in another folder. Conversion runs locally; no account, upload service or telemetry.
 
@@ -9,7 +9,9 @@ UltraConvert is a native **Swift/AppKit macOS app** for images, audio, video, do
 
 ![UltraConvert showing audio conversion, optional quality controls and the save location](docs/images/converter.png)
 
-Example: WAV → MP3 with optional Custom quality enabled. It is off by default.
+The example converts WAV to MP3 with **Custom quality** enabled. This option is off by default.
+
+**English and French** are included. To set the language for UltraConvert alone, go to **System Settings → General → Language & Region → Applications**, add UltraConvert, select a language and reopen the app. [Voir le guide en français avec une capture d’écran](docs/FR.md).
 
 [Install](#install) · [First conversion](#convert-your-first-file) · [Finder](#convert-from-finder) · [Folder rules](#automate-a-folder) · [Startup](#startup-and-settings) · [Updates](#update-or-remove) · [Formats](#supported-formats) · [Help](#help-and-troubleshooting)
 
@@ -114,6 +116,8 @@ Select one or more files in Finder, right-click, and use:
 **Review the formats and click Convert in the app.** Shortcuts do not silently start conversion. Both Quick Actions support multiple files.
 
 Enable Services separately in **System Settings → Keyboard → Keyboard Shortcuts → Services**. macOS controls which appear for a selection and does not provide nested Services/Quick Actions menus; UltraConvert uses a grouped format picker. [More Finder help](docs/USAGE.md#enable-the-finder-actions).
+
+If a drive cannot safely save a group of companion files beside the original, choose a destination folder for the batch. The two Automator actions retain their English names. Some technical messages from conversion engines and older activity entries can remain in English.
 
 ## Automate a folder
 

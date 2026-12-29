@@ -1,6 +1,6 @@
 # UltraConvert usage guide
 
-[Back to the quick-start README](../README.md) · [Installation](../README.md#install)
+[Guide en français](FR.md) · [Back to the quick-start README](../README.md) · [Installation](../README.md#install)
 
 ## Enable the Finder actions
 

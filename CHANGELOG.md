@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 — 2026-12-29
+
+- Added English and French app resources, localized Finder Services and a [French guide](docs/FR.md). Folder rules, format identifiers and preferences work across language changes.
+- Let longer labels expand in Settings and the destination selector. Improved keyboard and accessibility descriptions and corrected right-to-left disclosure arrows.
+- Reuse audio duration and source size totals while adjusting quality. Reject invalid metadata and keep cancellation feedback visible as results arrive.
+- Keep complete UTF-8 result messages after a large batch. Reject duplicate plist keys and correctly recognize JSON schemas with list-valued types.
+- Publish groups of companion files using an exclusive rename. Protect existing files when handling a failed copy on external storage.
+
 ## 1.9.3 — 2026-12-22
 
 - Added **Save a conversion report** in Batch options. Reports are on by default. Turning them off keeps per-file results in the queue.
