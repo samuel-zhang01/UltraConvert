@@ -45,17 +45,35 @@ enum CompressionQuality {
     }
 }
 
+/// Dispatch plain arrows through AppKit's movement commands even when the
+/// standard slider ignores a key-down. This keeps native tick stepping and
+/// leaves modified keys to system shortcuts and assistive technology.
+final class QualitySlider: NSSlider {
+    override func keyDown(with event: NSEvent) {
+        guard isEnabled, (123...126).contains(event.keyCode),
+              event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) else {
+            super.keyDown(with: event)
+            return
+        }
+        interpretKeyEvents([event])
+    }
+}
+
 final class CompressionControl: NSView {
     let category: String
     let preferences: UserDefaults
     let custom = NSButton(checkboxWithTitle: L("Custom quality"), target: nil, action: nil)
-    let slider = NSSlider(value: 75, minValue: 1, maxValue: 100, target: nil, action: nil)
+    let slider = QualitySlider(value: 75, minValue: 1, maxValue: 100, target: nil, action: nil)
     let valueLabel = uiLabel("", size: 13, weight: .medium)
     let estimate = uiLabel("", size: 13, color: .labelColor)
     let skipNotice = uiLabel("", size: 13, color: .secondaryLabelColor)
     let sampleButton = NSButton(title: L("Estimate Size…"), target: nil, action: nil)
     let adjustment = NSStackView()
-    var target: String { didSet { if oldValue != target { activeCache = nil } } }
+    var target: String {
+        didSet {
+            if oldValue != target { activeCache = nil; describeQuality() }
+        }
+    }
     var infos: [[String: Any]] { didSet { activeCache = nil } }
     private var activeCache: [[String: Any]]? { didSet { audioTotals = nil } }
     private var audioTotals: (duration: Double?, bytes: Double?)?
@@ -71,6 +89,7 @@ final class CompressionControl: NSView {
         let quality: Int
     }
     var sampleResult: (key: EstimateKey, text: String)?
+    fileprivate var sampleDiagnostic: String?
     var skipsMatchingFiles = false { didSet { activeCache = nil } }
     var conversionInfos: [[String: Any]] {
         guard skipsMatchingFiles else { return infos }
@@ -98,14 +117,12 @@ final class CompressionControl: NSView {
         let saved = (preferences.dictionary(forKey: "compressionQuality")?[category] as? Int).flatMap { (1...100).contains($0) ? $0 : nil }
         slider.doubleValue = Double(saved ?? 75); custom.state = saved == nil ? .off : .on
         custom.target = self; custom.action = #selector(changed(_:)); custom.font = .systemFont(ofSize: 13)
-        let categoryTitle = FormatCatalog.groups.first { $0.id == category }?.title ?? category
-        custom.setAccessibilityLabel(L("Custom quality for %@ output", categoryTitle))
+        valueLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        valueLabel.setAccessibilityElement(false)
         slider.target = self; slider.action = #selector(changed(_:)); slider.isContinuous = true
-        slider.setAccessibilityLabel(L("%@ quality, smaller file to higher quality", categoryTitle))
-        slider.toolTip = L("Encoder quality, not a percentage of file size. Even 100 may still be lossy. Higher settings cannot restore detail missing from the source.")
         let header = NSStackView(views: [custom, NSView(), valueLabel]); header.spacing = 8
-        adjustment.orientation = .vertical; adjustment.alignment = .leading; adjustment.spacing = 6
-        let ends = NSStackView(views: [uiLabel(L("Smaller"), size: 13, color: .secondaryLabelColor), NSView(), uiLabel(L("Higher quality"), size: 13, color: .secondaryLabelColor)])
+        adjustment.orientation = .vertical; adjustment.alignment = .leading; adjustment.spacing = 3
+        let ends = NSStackView(views: [uiLabel(L("Smaller file"), size: 12), NSView(), uiLabel(L("Higher quality"), size: 12)])
         ends.spacing = 8
         adjustment.addArrangedSubview(slider); adjustment.addArrangedSubview(ends)
         slider.widthAnchor.constraint(equalTo: adjustment.widthAnchor).isActive = true
@@ -116,6 +133,7 @@ final class CompressionControl: NSView {
         pin(stack, in: self, inset: 0)
         for view in [skipNotice, header, adjustment, estimate] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         estimate.isSelectable = true
+        describeQuality()
         refresh()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -132,18 +150,15 @@ final class CompressionControl: NSView {
             // NSStackView visibility changes must settle before revealing the
             // controls. Animating its hidden constraints and clip bounds at
             // once made repeated toggles stretch and bounce the whole panel.
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0; context.allowsImplicitAnimation = false
-                refresh(); (window?.contentView ?? self).layoutSubtreeIfNeeded()
-            }
+            InterfaceMotion.layout(window?.contentView ?? self) { refresh() }
             var ancestor = superview
             while let view = ancestor {
                 if let scroll = view as? NSScrollView, let document = scroll.documentView {
                     let visible = scroll.documentVisibleRect, rect = convert(bounds, to: document)
                     var y = visible.minY
                     if custom.state == .on {
-                        if rect.maxY > visible.maxY { y = rect.maxY - visible.height + 8 }
-                        else if rect.minY < visible.minY { y = rect.minY - 8 }
+                        if rect.height > visible.height || rect.minY < visible.minY { y = rect.minY - 4 }
+                        else if rect.maxY > visible.maxY { y = rect.maxY - visible.height + 4 }
                     }
                     // One immediate, minimal reveal keeps the checkbox and
                     // estimate coherent; no second scroll animation competes
@@ -162,6 +177,31 @@ final class CompressionControl: NSView {
             let save = DispatchWorkItem { [weak self] in self?.persist() }
             pendingSave = save; DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: save)
         }
+    }
+    private func describeQuality() {
+        // Video inputs can also be exported as audio. Name both the output
+        // codec and source group so sliders for the same codec are distinct.
+        let group = FormatCatalog.groups.first { $0.id == category }?.title ?? category
+        custom.setAccessibilityLabel(L("Custom quality for %@ in %@", target.uppercased(), group))
+        slider.setAccessibilityLabel(L("%@ quality in %@", target.uppercased(), group))
+        slider.toolTip = CompressionQuality.audio[target] != nil
+            ? L("Use the arrow keys to choose a bitrate. Higher bitrates usually make larger files.")
+            : L("Use the arrow keys to adjust quality from 1 to 100. Even 100 can lose detail.")
+        slider.setAccessibilityHelp(slider.toolTip)
+    }
+    private func showEstimate(_ text: String) {
+        guard estimate.stringValue != text else { return }
+        let lines = text.components(separatedBy: "\n")
+        let result = NSMutableAttributedString()
+        for (index, line) in lines.enumerated() {
+            let title = index == 0 && lines.count > 1
+            let note = index > 0 && index == lines.count - 1
+            let font = NSFont.systemFont(ofSize: note ? 12 : 13, weight: title ? .semibold : .regular)
+            result.append(NSAttributedString(string: (index == 0 ? "" : "\n") + line, attributes: [
+                .font: font, .foregroundColor: NSColor.labelColor
+            ]))
+        }
+        estimate.attributedStringValue = result
     }
     func refresh() {
         let supported = CompressionQuality.supports(target)
@@ -185,9 +225,10 @@ final class CompressionControl: NSView {
         let videoEstimate = canSample
         sampleButton.isHidden = estimate.isHidden || !videoEstimate
         sampleButton.title = sampleResult == nil ? L("Estimate Size…") : L("Estimate Again…")
-        guard supported, let quality else { estimate.stringValue = ""; return }
+        estimate.toolTip = nil
+        guard supported, let quality else { showEstimate(""); return }
         guard !active.isEmpty || infos.isEmpty else {
-            estimate.stringValue = L("No output will be created for this group.")
+            showEstimate(L("No output will be created for this group."))
             return
         }
         if let bitrate = CompressionQuality.bitrate(target, quality: quality) {
@@ -204,25 +245,26 @@ final class CompressionControl: NSView {
                 let headline = active.count > 1
                     ? L("Estimated audio size ≈ %@ total for %ld files", amount, active.count)
                     : L("Estimated audio size ≈ %@", amount)
-                let detail = L("Based on duration and bitrate. The actual size varies, especially for short clips.")
-                estimate.stringValue = [headline, comparison, detail].filter { !$0.isEmpty }.joined(separator: "\n")
+                let detail = L("Short clips can vary more.")
+                showEstimate([headline, comparison, detail].filter { !$0.isEmpty }.joined(separator: "\n"))
             } else {
-                estimate.stringValue = L("%ld kb/s target. Size estimate needs a known duration; actual size varies. Custom audio uses 48 kHz.", bitrate)
+                showEstimate(L("%ld kb/s target. Size estimate needs a known duration; actual size varies. Custom audio uses 48 kHz.", bitrate))
             }
         } else if videoEstimate {
             if let sampleResult, sampleResult.key == estimateKey {
-                estimate.stringValue = sampleResult.text
+                showEstimate(sampleResult.text)
+                estimate.toolTip = sampleDiagnostic
             } else {
-                estimate.stringValue = sampleResult == nil
+                showEstimate(sampleResult == nil
                     ? L("Estimate Size samples up to 12 seconds of video. Your original stays unchanged.")
-                    : L("Settings or source changed. Estimate again for this selection.")
+                    : L("Settings or source changed. Estimate again for this selection."))
             }
         } else if CompressionQuality.video.contains(target), active.count == 1 {
-            estimate.stringValue = L("Size estimate unavailable: this video’s duration could not be read. You can still try converting it.")
+            showEstimate(L("Size estimate unavailable: this video’s duration could not be read. You can still try converting it."))
         } else {
-            estimate.stringValue = CompressionQuality.images.contains(target)
+            showEstimate(CompressionQuality.images.contains(target)
                 ? L("%@ quality %ld. Even 100 may be lossy. Size depends on image detail; no reliable estimate before encoding.", target.uppercased(), quality)
-                : L("%@ quality %ld. Even 100 may be lossy. Size depends on picture detail and motion; no reliable estimate before encoding. Audio, if present, uses 48 kHz.", target.uppercased(), quality)
+                : L("%@ quality %ld. Even 100 may be lossy. Size depends on picture detail and motion; no reliable estimate before encoding. Audio, if present, uses 48 kHz.", target.uppercased(), quality))
         }
     }
     func setEnabled(_ enabled: Bool) {
@@ -267,6 +309,7 @@ extension ConverterApp {
         launch(["--estimate-video-size", "--progress", "--to", target, "--quality", String(quality), "--", path]) { code, output, error in
             let result = output.split(separator: "\n").last.flatMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
             let text: String
+            var diagnostic: String?
             if code == 0, let bytes = result?["estimated_bytes"] as? Double, bytes.isFinite, bytes > 0,
                let seconds = result?["sample_seconds"] as? Double, seconds.isFinite, seconds > 0 {
                 let amount = ByteCountFormatter.string(fromByteCount: Int64(min(bytes, Double(Int64.max / 2))), countStyle: .file)
@@ -277,10 +320,14 @@ extension ConverterApp {
             } else if code == 130 {
                 text = L("Size estimate cancelled. You can try again.")
             } else {
-                let detail = result?["error"] as? String ?? (error.isEmpty ? L("The video could not be sampled.") : error)
-                text = L("Size estimate unavailable. %@\nYou can still try converting the file.", String(detail.prefix(240)))
+                let detail = (result?["error"] as? String).map(ResultMessages.localized)
+                    ?? (error.isEmpty ? L("The video could not be sampled.") : error)
+                let excerpt = String(detail.prefix(240))
+                if detail != excerpt { diagnostic = detail }
+                text = L("Size estimate unavailable. %@\nYou can still try converting the file.", excerpt + (diagnostic == nil ? "" : "…"))
             }
             control.sampleResult = (key, text)
+            control.sampleDiagnostic = diagnostic
             control.refresh()
             control.revealEstimate()
             InterfaceMotion.reveal(control.estimate)

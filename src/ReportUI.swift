@@ -16,7 +16,7 @@ struct ConversionReportDocument {
     var summary: String {
         guard reportsRead > 0 else { return L("Report unavailable") }
         return L("%ld converted · %ld skipped · %ld failed", converted, skipped, failed)
-            + (problems > 0 ? L(" · %ld report(s) need attention", problems) : "")
+            + (problems > 0 ? (problems == 1 ? L(" · 1 report needs attention") : L(" · %ld reports need attention", problems)) : "")
     }
 
     static func load(_ urls: [URL], maximumBytes: Int = maximumBytes) -> ConversionReportDocument {
@@ -49,14 +49,16 @@ struct ConversionReportDocument {
                         lines.append(L("Format: %@ → %@", source.uppercased(), target.uppercased()))
                     }
                     if let output = result["output"] as? String, !output.isEmpty { lines.append(L("Output: %@", output)) }
-                    if let error = result["error"] as? String, !error.isEmpty { lines.append(L("Error: %@", error)) }
+                    if let error = result["error"] as? String, !error.isEmpty { lines.append(L("Error: %@", ResultMessages.localized(error))) }
                     else if !success { lines.append(L("No further error details were recorded.")) }
-                    if let notes = result["notes"] as? [String], !notes.isEmpty { lines.append(L("Notes:\n") + notes.map { "• " + $0 }.joined(separator: "\n")) }
+                    if let notes = result["notes"] as? [String], !notes.isEmpty {
+                        lines.append(L("Notes:\n") + notes.map { "• " + ResultMessages.localized($0) }.joined(separator: "\n"))
+                    }
                     entries.append(lines.joined(separator: "\n"))
                 }
                 var heading = L("%ld converted · %ld skipped · %ld failed", localConverted, localSkipped, localFailed)
-                if let date = object["date"] as? String { heading += L("\nDate: %@", date) }
-                if boolean(object[L("cancelled")]) == true { heading += "\nThis batch was cancelled. Completed results are listed below." }
+                if let date = object["date"] as? String { heading += L("\nDate: %@", displayDate(date)) }
+                if boolean(object["cancelled"]) == true { heading += L("\nThis batch was cancelled. Completed results are listed below.") }
                 sections.append(heading + L("\nReport: %@", url.path) + "\n\n" + (entries.isEmpty ? L("No file results were recorded.") : entries.joined(separator: "\n\n")))
                 converted += localConverted; skipped += localSkipped; failed += localFailed; reportsRead += 1; resultCount += results.count
             } catch {
@@ -72,6 +74,13 @@ struct ConversionReportDocument {
         }
         if reports.count > 1_000 { problems += 1; sections.append(L("Only the first 1,000 report files were read. Reveal the reports in Finder to inspect the remaining files.")) }
         return ConversionReportDocument(text: sections.joined(separator: "\n\n────────────────────\n\n"), converted: converted, skipped: skipped, failed: failed, reportsRead: reportsRead, problems: problems, availableReports: available)
+    }
+
+    private static func displayDate(_ raw: String) -> String {
+        // Python's isoformat() omits the fraction when the microseconds are zero.
+        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: raw.contains("."))
+        guard let date = raw.wholeMatch(of: format)?.output else { return raw }
+        return date.formatted(date: .long, time: .standard)
     }
 
     private static func boolean(_ value: Any?) -> Bool? {

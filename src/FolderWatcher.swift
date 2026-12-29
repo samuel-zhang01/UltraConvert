@@ -291,8 +291,12 @@ final class FolderAutomation {
     func updateStatus() {
         if paused { status = L("Paused · incoming files will be ignored until resumed") }
         else if running { status = L("Processing %@ · %ld waiting", currentFile ?? L("file"), pendingCount) }
-        else if !enabledRules.isEmpty && stream != nil { status = L("Watching %ld folder(s) · %ld waiting", Set(enabledRules.map(\.inputFolder)).count, pendingCount) }
-        if !paused && stream != nil && !skippedArrivals.isEmpty { status += L(" · %ld arrival(s) skipped while full; Run Existing Files after the queue drains", skippedArrivals.count) }
+        else if !enabledRules.isEmpty && stream != nil {
+            let folders = Set(enabledRules.map(\.inputFolder)).count
+            status = folders == 1 ? L("Watching 1 folder · %ld waiting", pendingCount)
+                : L("Watching %ld folders · %ld waiting", folders, pendingCount)
+        }
+        if !paused && stream != nil && !skippedArrivals.isEmpty { status += L(" · Skipped while full: %ld. Run Existing Files after the queue drains.", skippedArrivals.count) }
         onChange?()
     }
 }

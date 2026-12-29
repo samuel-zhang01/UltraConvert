@@ -132,7 +132,7 @@ enum RuleFlowExample {
     }
     /// This is an illustration, not file recognition or a promise of capability.
     static func names(_ rule: WatchRule, date: Date = Date()) -> [String] {
-        var name = "Example"
+        var name = L("Example")
         var format = inputFormat(rule)
         return rule.steps.map { step in
             if step.kind == .convert { format = step.value }

@@ -46,7 +46,7 @@ final class NativeAutomationEngine: AutomationEngine {
             let text = String(data: data, encoding: .utf8) ?? ""
             let events = text.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             let diagnostic = (events.last?["results"] as? [[String: Any]])?.first?["error"] as? String
-            let error = diagnostic ?? errorCapture.text()
+            let error = diagnostic.map(ResultMessages.localized) ?? errorCapture.text()
             throw AutomationIssue(error.isEmpty ? L("Conversion failed. The original was kept.") : String(error.suffix(2000)))
         }
         return String(data: data, encoding: .utf8) ?? ""
@@ -54,7 +54,7 @@ final class NativeAutomationEngine: AutomationEngine {
     func inspect(_ url: URL, cancellation: AutomationCancellation) throws -> RecognizedFile {
         let output = try call(["--inspect", "--", url.path], cancellation: cancellation)
         guard let object = try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any], let files = object["files"] as? [[String: Any]], let file = files.first else { throw AutomationIssue(L("The conversion engine returned an invalid inspection.")) }
-        if let error = file["error"] as? String { throw AutomationIssue(error) }
+        if let error = file["error"] as? String { throw AutomationIssue(ResultMessages.localized(error)) }
         guard let format = file["format"] as? String, let category = file["category"] as? String, let targets = file["targets"] as? [String] else { throw AutomationIssue(L("Could not recognise this file.")) }
         return .init(url: url, format: format, category: category, targets: targets)
     }

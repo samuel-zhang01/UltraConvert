@@ -30,7 +30,7 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
     let updateStatus = NSTextField(wrappingLabelWithString: "")
     let updateNow = NSButton(title: L("Check for Updates…"), target: nil, action: nil)
     let loginToggle = NSButton(checkboxWithTitle: L("Launch at login"), target: nil, action: nil)
-    let minimizedToggle = NSButton(checkboxWithTitle: L("Start minimized at login"), target: nil, action: nil)
+    let minimizedToggle = NSButton(checkboxWithTitle: L("Start without a window at login"), target: nil, action: nil)
     let minimizedHelp = NSTextField(wrappingLabelWithString: "")
     let menuBarToggle = NSButton(checkboxWithTitle: L("Open quietly with active folder rules"), target: nil, action: nil)
     let finderToggle = NSButton(checkboxWithTitle: L("Repair Quick Actions automatically"), target: nil, action: nil)
@@ -185,6 +185,7 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         legacyDisclosure.image = NSImage(systemSymbolName: "chevron.forward", accessibilityDescription: nil); legacyDisclosure.imagePosition = .imageLeading
         legacyDisclosure.title = L("Folder-rule startup"); legacyDisclosure.target = self; legacyDisclosure.action = #selector(toggleLegacyStartup)
         legacyDisclosure.setAccessibilityLabel(L("Folder-rule startup options"))
+        legacyDisclosure.setAccessibilityHelp(L("Show or hide the option to open quietly when folder rules are active."))
         legacyDisclosure.setAccessibilityRole(.disclosureTriangle)
         legacyDisclosure.setAccessibilityExpanded(false)
         add(legacyDisclosure, to: background)
@@ -218,7 +219,7 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         toggle(finderToggle, action: #selector(changeFinderPreference), in: quick)
         add(note(L("Checks the actions when UltraConvert opens from Applications. Turning this off leaves existing actions installed.")), to: quick)
         actionRow(L("Install missing actions or repair their app link."), button(L("Install or Repair"), #selector(repairFinder)), in: quick)
-        status(integrationStatus, text: L("Installing an action does not enable its macOS switch.")); add(integrationStatus, to: quick)
+        status(integrationStatus, text: L("Quick Actions and Services have separate settings in macOS.")); add(integrationStatus, to: quick)
         actionRow(L("In Finder extensions, enable both UltraConvert actions."), button(L("Finder Settings…"), #selector(openFinderSettings)), in: quick)
         let services = card(L("Format shortcuts"), symbol: "list.bullet.rectangle", in: body)
         add(note(L("Right-click files → Services → Convert Here with UltraConvert — Choose Format… for the grouped format picker. Presets such as Convert to MP3 also open a batch for review.")), to: services)
@@ -231,7 +232,7 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         loginToggle.state = state.requested ? .on : .off; loginStatus.stringValue = state.message
         minimizedToggle.state = preferences.bool(forKey: StartupPolicy.minimizeAtLoginKey) ? .on : .off
         minimizedToggle.isEnabled = state.requested
-        minimizedHelp.stringValue = state.requested ? L("Keep the converter closed at login. Open it from UltraConvert’s menu bar icon. Opening files and app-update recovery still show the converter.") : L("Turn on Launch at login to use this option. Your choice is remembered.")
+        minimizedHelp.stringValue = state.requested ? L("At login, use the UltraConvert menu bar icon and choose Open Converter. Opening files or restoring a batch after an update still shows the window.") : L("Turn on Launch at login to use this option. Your choice is remembered.")
         minimizedToggle.setAccessibilityHelp(minimizedHelp.stringValue)
         menuBarToggle.state = preferences.bool(forKey: "startInMenuBar") ? .on : .off
         finderToggle.state = preferences.object(forKey: "autoRegisterFinderActions") as? Bool != false ? .on : .off
@@ -247,7 +248,11 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         downloadsHelp.stringValue = updates.automaticallyChecks ? L("Downloads verified updates in the background and installs on a normal quit.") : L("Turn on daily update checks to download automatically. Your choice is remembered.")
         updateDownloads.setAccessibilityHelp(downloadsHelp.stringValue)
         previewUpdates.state = updates.includesPreviews ? .on : .off
-        updateNow.isEnabled = updates.canCheck; updateStatus.stringValue = updates.status
+        updateNow.isEnabled = updates.canCheck
+        if updateStatus.stringValue != updates.status {
+            updateStatus.stringValue = updates.status
+            announce(updateStatus)
+        }
     }
     func windowDidBecomeKey(_ notification: Notification) { refresh() }
     func windowWillClose(_ notification: Notification) {
@@ -257,7 +262,10 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         InterfaceMotion.layout(host) { legacyBody.isHidden = legacyDisclosure.state != .on }
         legacyDisclosure.image = NSImage(systemSymbolName: legacyBody.isHidden ? "chevron.forward" : "chevron.down", accessibilityDescription: nil)
         legacyDisclosure.setAccessibilityExpanded(!legacyBody.isHidden)
-        if !legacyBody.isHidden { InterfaceMotion.reveal(legacyBody) }
+        if !legacyBody.isHidden {
+            legacyBody.scrollToVisible(legacyBody.bounds)
+            InterfaceMotion.reveal(legacyBody)
+        }
     }
     @objc func changeMinimizedPreference() { preferences.set(minimizedToggle.state == .on, forKey: StartupPolicy.minimizeAtLoginKey) }
     @objc func changeMenuBarPreference() { preferences.set(menuBarToggle.state == .on, forKey: "startInMenuBar") }
@@ -266,7 +274,13 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
     @objc func changePreviewUpdates() { updates?.includesPreviews = previewUpdates.state == .on; refreshUpdates() }
     @objc func checkUpdates() { updates?.checkNow(); refreshUpdates() }
     @objc func openReleaseDownloads() { NSWorkspace.shared.open(URL(string: "https://github.com/samuel-zhang01/UltraConvert/releases/latest")!) }
+    private func announce(_ field: NSTextField) {
+        guard let window, window.isKeyWindow, !field.isHiddenOrHasHiddenAncestor, !field.stringValue.isEmpty else { return }
+        NSAccessibility.post(element: window, notification: .announcementRequested,
+                             userInfo: [.announcement: field.stringValue, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
     @objc func changeLogin() {
+        defer { announce(loginStatus) }
         do { if loginToggle.state == .on { try login.enable() } else { try login.disable() }; refresh() }
         catch { refresh(); loginStatus.stringValue = L("Could not change launch at login: %@", error.localizedDescription) }
     }
@@ -275,10 +289,12 @@ final class IntegrationSettings: NSWindowController, NSWindowDelegate, NSToolbar
         integrationStatus.stringValue = finderToggle.state == .on ? L("Actions will be checked next time UltraConvert opens from Applications.") : L("Automatic repair is off. Existing actions stay installed; you can repair them here.")
     }
     @objc func repairFinder() {
+        defer { announce(integrationStatus) }
         do { try registerFinder(); integrationStatus.stringValue = L("Quick Actions installed. Open Finder Settings and enable both UltraConvert actions.") }
         catch { integrationStatus.stringValue = L("Could not install Quick Actions: %@", error.localizedDescription) }
     }
     @objc func refreshServices() {
+        defer { announce(servicesStatus) }
         do { try FormatServices.register(app: Bundle.main.bundleURL); servicesStatus.stringValue = L("Format shortcuts refreshed. Open Services Settings to enable them.") }
         catch { servicesStatus.stringValue = L("Could not refresh format shortcuts: %@", error.localizedDescription) }
     }

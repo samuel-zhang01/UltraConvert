@@ -17,6 +17,20 @@ struct InterfaceSmoke {
         defer { preferences.removePersistentDomain(forName: domain) }
         let app = ConverterApp(preferences: preferences)
         app.buildInterface()
+        let running = ConverterApp(preferences: preferences)
+        running.buildInterface()
+        running.phase = .converting; running.setBusy(true)
+        let beforeClose = running.status.stringValue
+        precondition(!running.windowShouldClose(running.window))
+        let first = running.cancellationPrompt!
+        precondition(first.buttons.first?.title == "Keep Converting" && first.window.defaultButtonCell === first.buttons.first?.cell)
+        precondition(first.buttons.last?.hasDestructiveAction == true)
+        precondition(running.applicationShouldTerminate(NSApp) == .terminateCancel && first === running.cancellationPrompt)
+        precondition(running.status.stringValue == beforeClose && running.cancel.isEnabled)
+        // Completion while the sheet is up must not cancel the next task.
+        running.setBusy(false)
+        precondition(running.cancellationPrompt == nil && running.status.stringValue == beforeClose)
+        running.window.orderOut(nil)
         let initialStatus = app.status.stringValue
         for invalid in ["1e100", "-1", "0", "1.25", "1001"] {
             app.handleEvents(Data("{\"event\":\"file\",\"completed\":\(invalid),\"total\":1000}\n".utf8))
@@ -24,6 +38,17 @@ struct InterfaceSmoke {
         precondition(app.status.stringValue == initialStatus && app.outcomes.isEmpty)
         precondition(app.window.contentMinSize == NSSize(width: 760, height: 570))
         precondition(app.fileTable.numberOfRows == 0)
+        precondition(app.window.initialFirstResponder === app.choose)
+        precondition(app.cancel.keyEquivalent == "\u{1b}" && app.start.keyEquivalent == "\r")
+        precondition(app.clearFilesButton.title == "Clear Queue" && !app.clearFilesButton.isEnabled)
+        precondition(app.clearFilesButton.accessibilityHelp()?.contains("keep all files") == true)
+        precondition(app.destination.title == "Choose Folder…" && app.saveDefault.isHidden)
+        precondition(app.formatReviewHint.isHidden && app.queueCount.isHidden)
+        app.window.setContentSize(app.window.contentMinSize)
+        app.window.contentView!.layoutSubtreeIfNeeded()
+        let emptyQueue = app.queueEmpty.convert(app.queueEmpty.bounds, to: app.window.contentView)
+        let emptyFormats = app.formatEmpty.convert(app.formatEmpty.bounds, to: app.window.contentView)
+        precondition(abs(emptyQueue.midY - emptyFormats.midY) <= 1)
         precondition(app.saveReports.state == .on)
         app.saveReports.state = .off
         app.rememberConversionOptions()
@@ -53,6 +78,11 @@ struct InterfaceSmoke {
             for size in [NSSize(width: 760, height: 570), NSSize(width: 880, height: 750)] {
                 app.window.setContentSize(size); app.window.contentView!.layoutSubtreeIfNeeded()
                 precondition(app.formatExplanations.count == 6)
+                precondition(!app.formatReviewHint.isHidden && !app.queueCount.isHidden)
+                precondition(app.window.contentView!.bounds.size == size)
+                precondition(app.bodyScroll!.documentView!.bounds.height <= app.bodyScroll!.documentVisibleRect.height + 1)
+                precondition(abs(app.queueSurface.bounds.width - app.formatsScroll.bounds.width) <= 1)
+                precondition(app.crs.isDescendant(of: app.formats))
                 for field in app.formatExplanations.values {
                     let frame = field.convert(field.alignmentRect(forFrame: field.bounds), to: app.formats)
                     precondition(field.font!.pointSize == 13 && field.textColor == .labelColor)
@@ -72,11 +102,23 @@ struct InterfaceSmoke {
                 precondition(saveSummary.minY >= 0 && saveSummary.maxY <= size.height && saveAction.maxX <= size.width)
                 precondition(NSIntersectionRect(saveSummary, saveAction).isEmpty)
                 app.reviewSaveLocation(); app.window.contentView!.layoutSubtreeIfNeeded()
+                precondition(app.window.firstResponder === app.location)
                 let destinationRect = app.destinationCard!.convert(app.destinationCard!.bounds, to: app.bodyScroll!.documentView)
                 precondition(app.bodyScroll!.documentVisibleRect.intersects(destinationRect))
                 precondition(!app.crsLabel.isHidden && app.crsLabel.stringValue.contains("Geospatial"))
             }
         }
+        precondition(app.formatReviewHint.numberOfItems == 7)
+        precondition(app.formatReviewHint.itemArray.compactMap { $0.representedObject as? String } == ConverterApp.categoryOrder)
+        precondition(app.batchAnnouncement(reportWarning: nil) == app.status.stringValue)
+        precondition(app.batchAnnouncement(reportWarning: "Missing report").hasSuffix(" Missing report"))
+        precondition(app.formatReviewHint.itemTitles.dropFirst().allSatisfy { $0.contains(" → ") })
+        let configIndex = app.formatReviewHint.itemArray.firstIndex { $0.representedObject as? String == "config" }!
+        app.formatReviewHint.selectItem(at: configIndex)
+        app.jumpToFormat(app.formatReviewHint)
+        let config = app.selectors["config"]!
+        precondition(app.formatsScroll.documentVisibleRect.intersects(config.convert(config.bounds, to: app.formatsScroll.documentView)))
+        precondition(app.window.firstResponder === config)
         let originalTitles = app.location.itemTitles
         app.location.removeAllItems()
         app.location.addItems(withTitles: ["À côté des fichiers d’origine", "Dossier de destination enregistré", "Choisir la destination…"])
@@ -89,8 +131,48 @@ struct InterfaceSmoke {
         app.location.removeAllItems()
         app.location.addItems(withTitles: originalTitles)
         app.refreshDestination()
-        app.optionsDisclosure.state = .on
-        app.toggleOptions()
+        // Restore a one-off destination without opening a panel. The menu,
+        // path, footer and conversion plan must agree before and after saving.
+        let custom = URL(fileURLWithPath: "/tmp/Été 100% %@/Output")
+        app.outputURL = custom; app.here = false
+        app.refreshDestination()
+        app.window.contentView!.layoutSubtreeIfNeeded()
+        precondition(app.location.indexOfSelectedItem == 2 && app.location.title == "Selected folder")
+        precondition(app.destinationSummary.stringValue.hasSuffix(custom.path))
+        precondition(app.destinationPath.stringValue.contains(custom.path))
+        precondition(app.destinationPath.stringValue.contains("source paths") && app.destinationParent.stringValue.contains("New Converted folder"))
+        app.saveReports.performClick(nil)
+        precondition(!app.destinationPath.stringValue.contains("source paths"))
+        app.saveReports.performClick(nil)
+        precondition(app.destinationPath.stringValue.contains("source paths"))
+        precondition(!app.saveDefault.isHidden && app.saveDefault.isEnabled)
+        for control in [app.location, app.destination, app.saveDefault] {
+            precondition(control.alignmentRect(forFrame: control.frame).width + 1 >= control.intrinsicContentSize.width)
+        }
+        app.setBusy(true)
+        precondition(!app.saveDefault.isEnabled)
+        app.saveDefaultFolder()
+        precondition(preferences.string(forKey: "defaultFolder") == nil)
+        app.setBusy(false)
+        app.syncLocationSelection()
+        precondition(!app.here && app.outputURL == custom && app.saveDefault.isEnabled)
+        app.saveDefaultFolder()
+        precondition(app.defaultFolder() == custom && app.location.indexOfSelectedItem == 1)
+        precondition(app.saveDefault.isHidden && !app.saveDefault.isEnabled)
+        app.location.selectItem(at: 0); app.locationChanged()
+        precondition(app.here && app.saveDefault.isHidden)
+        precondition(app.optionsDisclosure.accessibilityRole() == .disclosureTriangle)
+        precondition(app.optionsDisclosure.accessibilityLabel() == app.optionsDisclosure.title)
+        precondition(app.optionsBody.isHidden && !app.optionsDisclosure.isAccessibilityExpanded())
+        let batchKey = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+            windowNumber: app.window.windowNumber, context: nil, characters: "b",
+            charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11)!
+        precondition(app.window.performKeyEquivalent(with: batchKey))
+        precondition(app.optionsDisclosure.isAccessibilityExpanded() && !app.optionsBody.isHidden)
+        precondition(app.optionsDisclosure.accessibilityLabel() == app.optionsDisclosure.title)
+        precondition(app.window.performKeyEquivalent(with: batchKey))
+        precondition(!app.optionsDisclosure.isAccessibilityExpanded() && app.optionsBody.isHidden)
+        app.optionsDisclosure.performClick(nil)
         app.window.setFrame(NSRect(origin: app.window.frame.origin, size: app.window.minSize), display: false)
         app.window.contentView!.layoutSubtreeIfNeeded()
         precondition(app.window.contentView!.bounds.width >= 760 && app.window.contentView!.bounds.height >= 570)
@@ -150,6 +232,22 @@ struct InterfaceSmoke {
         precondition(Set(app.selectors.keys) == ["video", "audio"])
         precondition(app.selectors.values.allSatisfy { $0.selectedItem?.representedObject as? String == "mp3" })
         precondition(app.start.isEnabled && !app.busy && app.process == nil && app.presetFormat == nil)
+
+        // Open With must not silently replace an already reviewed queue on rejection.
+        let reviewedFiles = app.files
+        let oversized = (0...1000).map { "/tmp/large-selection-\($0).wav" }
+        precondition(!app.receiveOpenFiles(oversized))
+        precondition(app.files == reviewedFiles && app.canConvert && app.process == nil)
+        app.busy = true
+        precondition(app.receiveOpenFiles([reviewedFiles[0], reviewedFiles[0]]))
+        precondition(!app.receiveOpenFiles(Array(oversized.prefix(1000))))
+        precondition(app.pendingFiles == [reviewedFiles[0]] && app.files == reviewedFiles)
+        app.busy = false; app.pendingFiles = []
+        app.window.orderOut(nil); app.here = false
+        let command = NSMenuItem(title: "Convert", action: #selector(app.convertCurrentPlan), keyEquivalent: "\r")
+        precondition(!app.validateMenuItem(command))
+        app.convertCurrentPlan(); app.convertHere(); app.convertToFolder()
+        precondition(!app.here && app.process == nil && app.files == reviewedFiles)
 
         // Mixed categories and unsupported items cannot silently fall back to a
         // second target, even when the handler is invoked without menu validation.
@@ -233,6 +331,29 @@ struct InterfaceSmoke {
         precondition(app.contextActionEnabled(#selector(app.copyErrors)) == true)
         precondition(app.contextActionEnabled(#selector(app.revealSelectedOutputs)) == false)
 
+        let unsupportedCell = app.tableView(app.fileTable, viewFor: nil, row: 0) as! QueueCell
+        precondition(unsupportedCell.isAccessibilityElement() && unsupportedCell.accessibilityRole() == .cell)
+        precondition(unsupportedCell.detail.stringValue.contains("Space"))
+        precondition(unsupportedCell.accessibilityHelp() == "Unsupported")
+        let sourceError = "Source changed after recognition; select it again"
+        app.updateOutcome(["path": app.files[0], "error": sourceError, "success": false])
+        let failedCell = app.tableView(app.fileTable, viewFor: nil, row: 0) as! QueueCell
+        precondition(failedCell.accessibilityHelp() == ResultMessages.localized(sourceError))
+        precondition(failedCell.toolTip?.contains(ResultMessages.localized(sourceError)) == true)
+        precondition(app.outcomes[app.files[0]]?.text == sourceError)
+        let space = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: app.window.windowNumber, context: nil, characters: " ",
+            charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)!
+        app.fileTable.keyDown(with: space)
+        let errorSheet = app.window.attachedSheet!
+        let errorText = errorSheet.initialFirstResponder as! NSTextView
+        precondition(errorText.isSelectable && !errorText.isEditable)
+        precondition(errorText.string.contains(ResultMessages.localized(sourceError)) && errorText.string.contains(app.files[0]))
+        app.window.endSheet(errorSheet)
+        failedCell.configure(name: "fresh", detail: "Ready", icon: nil, color: .labelColor, path: "/tmp/fresh")
+        precondition(failedCell.accessibilityHelp()?.contains(ResultMessages.localized(sourceError)) != true)
+        app.resetOutcomes()
+
         // Same-frame incoming selections merge instead of silently losing files.
         app.pendingFiles = []
         app.queuePendingFiles(["/tmp/a.png", "/tmp/a.png"])
@@ -292,10 +413,74 @@ struct InterfaceSmoke {
         precondition(!app.validateMenuItem(resultsItem))
         app.showResults()
         precondition(app.status.stringValue.contains("No new outputs"))
-        app.clearFiles()
+        app.fileTable.selectAll(nil)
+        let delete = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: app.window.windowNumber, context: nil, characters: "\u{7f}",
+            charactersIgnoringModifiers: "\u{7f}", isARepeat: false, keyCode: 51)!
+        app.fileTable.keyDown(with: delete)
         precondition(app.fileTable.numberOfRows == 0 && !app.queueEmpty.isHidden)
         precondition(app.selectors.isEmpty && !app.start.isEnabled)
+        precondition(app.formatReviewHint.isHidden && app.queueCount.isHidden)
         precondition(app.outputBySource.isEmpty && app.changedRows.isEmpty)
+        precondition(app.clearFilesButton.isEnabled && app.clearFilesButton.title == "Undo Clear")
+        precondition(app.clearedQueue?.files.count == 1000 && app.clearedQueue?.outcomes["/tmp/late"] == nil)
+
+        // Clear retains just the last review. Use the inspection fixture as
+        // the new inspection so this test needs no installed conversion tool.
+        let recoveryApp = ConverterApp(preferences: preferences)
+        recoveryApp.buildInterface()
+        recoveryApp.files = [image["path"] as! String, audio["path"] as! String, "/tmp/unsupported.wav"]
+        recoveryApp.infos = [image, audio, unsupported]
+        recoveryApp.draftTargets = ["image": "webp"]
+        recoveryApp.presetFormat = "mp3"
+        recoveryApp.buildSelectors()
+        let input = recoveryApp.files[0], failed = recoveryApp.files[1]
+        let quality = recoveryApp.qualityControls["image"]!
+        quality.slider.doubleValue = 68; quality.custom.state = .on
+        recoveryApp.failedPaths = [failed]
+        recoveryApp.updateOutcome(["path": failed, "error": "Conversion cancelled"])
+        recoveryApp.updateOutcome(["path": recoveryApp.files[2], "error": String(repeating: "X", count: 9000)])
+        let previousOutput = URL(fileURLWithPath: "/tmp/restored.png")
+        recoveryApp.outputBySource[input] = previousOutput
+        recoveryApp.publishedURLs = [previousOutput]
+        recoveryApp.reportURLs = [URL(fileURLWithPath: "/tmp/restored-report.json")]
+        recoveryApp.fileTable.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        let beforeClear = preferences.persistentDomain(forName: domain)! as NSDictionary
+        recoveryApp.clearFilesButton.performClick(nil)
+        let saved = recoveryApp.clearedQueue!
+        precondition(saved.outcomes["/tmp/unsupported.wav"]?.text == String(repeating: "X", count: 4096) + "…")
+        precondition(recoveryApp.files.isEmpty && recoveryApp.clearFilesButton.action == #selector(recoveryApp.undoClearFiles))
+        precondition(recoveryApp.publishedURLs.isEmpty && recoveryApp.reportURLs.isEmpty)
+        recoveryApp.setBusy(true); recoveryApp.undoClearFiles()
+        precondition(!recoveryApp.clearFilesButton.isEnabled && recoveryApp.files.isEmpty && recoveryApp.process == nil)
+        recoveryApp.setBusy(false)
+        recoveryApp.clearedQueue = nil
+        recoveryApp.files = saved.files; recoveryApp.draftTargets = saved.targets
+        recoveryApp.infos = [image, audio, unsupported]
+        recoveryApp.buildSelectors()
+        recoveryApp.restoreQueueDetails(saved)
+        precondition(recoveryApp.clearFilesButton.title == "Clear Queue" && recoveryApp.selectedQueuePaths == [failed])
+        precondition(recoveryApp.rejectedPreset == "mp3" && !recoveryApp.canConvert)
+        precondition(recoveryApp.qualityControls["image"]?.quality == 68)
+        precondition(recoveryApp.failedPaths == [failed] && recoveryApp.outcomes[failed]?.failed == true)
+        precondition(recoveryApp.outputBySource[input] == previousOutput && !recoveryApp.reveal.isHidden && !recoveryApp.reportButton.isHidden)
+        precondition(beforeClear.isEqual(preferences.persistentDomain(forName: domain)))
+
+        // A replacement at the same path must use fresh diagnostics. A
+        // previously reviewed format that disappeared must block conversion.
+        recoveryApp.formatChanged(recoveryApp.selectors["image"]!)
+        recoveryApp.clearFiles()
+        let reviewed = recoveryApp.clearedQueue!
+        recoveryApp.clearedQueue = nil
+        var replacement = image
+        replacement["targets"] = ["png"]; replacement["fingerprint"] = [1, 2, 3, 4]
+        recoveryApp.files = [input, failed]
+        recoveryApp.infos = [replacement, ["path": failed, "error": "File unavailable"]]
+        recoveryApp.buildSelectors()
+        recoveryApp.restoreQueueDetails(reviewed)
+        precondition(recoveryApp.rejectedPreset == "webp" && recoveryApp.outputBySource.isEmpty)
+        precondition(recoveryApp.outcomes[failed] == nil && recoveryApp.failedPaths.isEmpty && !recoveryApp.canConvert)
+        precondition(recoveryApp.publishedURLs == [previousOutput] && !recoveryApp.reportButton.isHidden)
         print("Native interface smoke passed: mixed/unsupported batches, compact layout, context actions, service guards, incoming selections, fragmented 1,000-file events, result guards and clear.")
     }
 }

@@ -19,6 +19,7 @@ class DiagnosticTests(unittest.TestCase):
             result = diagnostics.probe("FFmpeg", ("ffmpeg", "-version"))
         self.assertFalse(result["ok"])
         self.assertIn("Missing", result["detail"])
+        self.assertEqual(result["status"], "missing")
 
     def test_hung_probe_is_bounded(self):
         with (
@@ -29,6 +30,7 @@ class DiagnosticTests(unittest.TestCase):
         ):
             result = diagnostics.probe("FFmpeg", ("ffmpeg", "-version"))
         self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], "timeout")
         self.assertEqual(run.call_args.kwargs["timeout"], 8)
         self.assertNotIn("shell", run.call_args.kwargs)
 
@@ -48,12 +50,15 @@ class DiagnosticTests(unittest.TestCase):
         with patch.object(
             diagnostics.subprocess, "run", return_value=SimpleNamespace(returncode=1, stdout=b"")
         ):
-            self.assertFalse(diagnostics.check_packages()["ok"])
+            result = diagnostics.check_packages()
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["status"], "packages_failed")
 
     def test_missing_or_malformed_workflow_is_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             workflow = Path(temp) / "Broken.workflow"
             self.assertFalse(diagnostics.check_workflow(workflow)["ok"])
+            self.assertEqual(diagnostics.check_workflow(workflow)["status"], "workflow_missing")
             (workflow / "Contents").mkdir(parents=True)
             (workflow / "Contents/Info.plist").write_text("not a plist")
             self.assertFalse(diagnostics.check_workflow(workflow)["ok"])

@@ -63,37 +63,92 @@ extension ConverterApp {
 
 final class FormatPicker: NSWindowController {
     let category = RulePopup()
-    let format = NSPopUpButton()
+    let format = RulePopup()
+    let advice = uiLabel("", size: 13)
+    let selection: NSTextField
     let cancel: RuleButton
     let review: RuleButton
     let choose: (String) -> Void
-    init(count: Int, choose: @escaping (String) -> Void) {
+    private var lastChoices: [String: String] = [:]
+
+    /// A filename can suggest a starting category. The converter still checks
+    /// the contents, and every output stays available for mislabeled files.
+    static func suggestedGroup(_ paths: [String]) -> Int? {
+        guard let first = paths.first else { return nil }
+        func group(_ path: String) -> Int? {
+            let ext = URL(fileURLWithPath: path).pathExtension.lowercased()
+            return FormatCatalog.groups.firstIndex { $0.formats.contains(ext) }
+        }
+        guard let index = group(first), paths.dropFirst().allSatisfy({ group($0) == index }) else { return nil }
+        return index
+    }
+
+    init(count: Int, paths: [String] = [], choose: @escaping (String) -> Void) {
         self.choose = choose
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = L("Convert Here with UltraConvert"); window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 600, height: 300)
-        cancel = RuleButton(L("Cancel"), action: { [weak window] in window?.performClose(nil) }); cancel.keyEquivalent = "\u{1b}"
-        cancel.keyEquivalentModifierMask = []
-        review = RuleButton(L("Review Conversion"), action: {}); review.keyEquivalent = "\r"
-        review.keyEquivalentModifierMask = []
+        selection = uiLabel(count == 1 ? L("1 file selected · Save beside the original") : L("%ld files selected · Save beside the originals", count), size: 13)
+        cancel = RuleButton(L("Cancel"), action: { [weak window] in window?.performClose(nil) })
+        cancel.keyEquivalent = "\u{1b}"; cancel.keyEquivalentModifierMask = []
+        review = RuleButton(L("Review Conversion"), action: {})
+        review.keyEquivalent = "\r"; review.keyEquivalentModifierMask = []
         super.init(window: window)
-        let stack = NSStackView(); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false; window.contentView!.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 24), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -24), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 22)])
-        stack.addArrangedSubview(uiLabel(L("Choose an output format"), size: 23, weight: .semibold))
-        stack.addArrangedSubview(uiLabel(L("%ld selected file(s) · save beside originals", count), size: 13, color: .secondaryLabelColor))
-        category.addItems(withTitles: FormatCatalog.groups.map(\.title)); category.setAccessibilityLabel(L("Output format category")); format.setAccessibilityLabel(L("Output file format"))
-        category.changed { [weak self] in self?.refreshFormats() }; refreshFormats()
-        let row = NSStackView(views: [category, format]); row.spacing = 12; stack.addArrangedSubview(row); row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        format.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.45).isActive = true
+        let stack = NSStackView()
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 14
+        pin(stack, in: window.contentView!, inset: 22)
+        func full(_ view: NSView) {
+            stack.addArrangedSubview(view)
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        let title = uiLabel(L("Choose an output format"), size: 22, weight: .semibold)
+        full(title); stack.setCustomSpacing(4, after: title); full(selection)
+        for group in FormatCatalog.groups {
+            category.addItem(withTitle: group.title)
+            category.lastItem?.image = NSImage(systemSymbolName: group.symbol, accessibilityDescription: nil)
+        }
+        if let index = Self.suggestedGroup(paths) { category.selectItem(at: index) }
+        category.setAccessibilityLabel(L("Output format category"))
+        format.setAccessibilityLabel(L("Output file format"))
+        category.changed { [weak self] in self?.refreshFormats() }
+        format.changed { [weak self] in self?.showAdvice() }
+        let row = NSStackView(views: [category, format]); row.spacing = 12
+        full(row)
+        format.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.42).isActive = true
         category.leadingAnchor.constraint(equalTo: row.leadingAnchor).isActive = true
         format.trailingAnchor.constraint(equalTo: row.trailingAnchor).isActive = true
-        stack.addArrangedSubview(uiLabel(L("All formats are listed. UltraConvert detects your files and checks compatibility before you click Convert."), size: 13, color: .secondaryLabelColor))
-        review.invoke = { [weak self] in guard let self, let value = self.format.selectedItem?.representedObject as? String else { return }; self.choose(value); self.close() }
-        let footer = NSStackView(views: [NSView(), cancel, review]); footer.spacing = 8; stack.addArrangedSubview(footer); footer.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        stack.bottomAnchor.constraint(lessThanOrEqualTo: window.contentView!.bottomAnchor, constant: -22).isActive = true
-        for label in stack.arrangedSubviews.compactMap({ $0 as? NSTextField }) { label.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
-        window.center()
+        full(advice)
+        advice.setContentCompressionResistancePriority(.required, for: .vertical)
+        advice.heightAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .vertical)
+        full(spacer)
+        let hint = uiLabel(L("You’ll check compatibility next. Conversion starts when you click Convert in the app."), size: 13)
+        full(hint)
+        review.setAccessibilityHelp(hint.stringValue)
+        review.invoke = { [weak self] in
+            guard let self, let value = self.format.selectedItem?.representedObject as? String else { return }
+            self.choose(value); self.close()
+        }
+        let footer = NSStackView(views: [NSView(), cancel, review]); footer.spacing = 8
+        full(footer)
+        refreshFormats(); window.initialFirstResponder = category; window.center()
     }
     required init?(coder: NSCoder) { fatalError() }
-    func refreshFormats() { format.removeAllItems(); for value in FormatCatalog.groups[max(0, category.indexOfSelectedItem)].formats { format.addItem(withTitle: value.uppercased()); format.lastItem?.representedObject = value } }
+    func refreshFormats() {
+        format.removeAllItems()
+        let group = FormatCatalog.groups[max(0, category.indexOfSelectedItem)]
+        for value in group.formats {
+            format.addItem(withTitle: value == "alac" ? L("ALAC (lossless .m4a)") : value.uppercased())
+            format.lastItem?.representedObject = value
+        }
+        if let value = lastChoices[group.id], let index = group.formats.firstIndex(of: value) { format.selectItem(at: index) }
+        showAdvice()
+    }
+    private func showAdvice() {
+        guard let value = format.selectedItem?.representedObject as? String else { return }
+        lastChoices[FormatCatalog.groups[max(0, category.indexOfSelectedItem)].id] = value
+        advice.stringValue = FormatCatalog.advice(value)
+        format.setAccessibilityHelp(advice.stringValue)
+        InterfaceMotion.reveal(advice)
+    }
 }

@@ -6,21 +6,22 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     let status = NSTextField(wrappingLabelWithString: L("Drop files or add them to get started."))
     let summary = NSTextField(wrappingLabelWithString: "")
     let progress = NSProgressIndicator()
-    let choose = NSButton(title: L("Choose Files…"), target: nil, action: nil)
-    let destination = NSButton(title: L("Destination…"), target: nil, action: nil)
+    let choose = NSButton(title: L("Add Files…"), target: nil, action: nil)
+    let destination = NSButton(title: L("Choose Folder…"), target: nil, action: nil)
     let start = NSButton(title: L("Convert"), target: nil, action: nil)
     let cancel = NSButton(title: L("Cancel"), target: nil, action: nil)
     let reveal = NSButton(title: L("Show Results"), target: nil, action: nil)
     let reportButton = NSButton(title: L("Show Report"), target: nil, action: nil)
     let helpButton = NSButton(title: L("Help"), target: nil, action: nil)
     let destinationPath = NSTextField(wrappingLabelWithString: "")
+    let destinationParent = NSTextField(labelWithString: "")
     let destinationSummary = NSTextField(labelWithString: L("Save to: Beside source files"))
-    let reviewDestination = NSButton(title: L("Save location…"), target: nil, action: nil)
+    let reviewDestination = NSButton(title: L("Review Location"), target: nil, action: nil)
     weak var destinationCard: NSView?
     weak var bodyScroll: NSScrollView?
     let formats = NSStackView()
     let location = NSPopUpButton()
-    let saveDefault = NSButton(title: L("Set as Default"), target: nil, action: nil)
+    let saveDefault = NSButton(title: L("Save as Default Folder"), target: nil, action: nil)
     let skipSame = NSButton(checkboxWithTitle: L("Skip files already in target format"), target: nil, action: nil)
     let saveReports = NSButton(checkboxWithTitle: L("Save a conversion report"), target: nil, action: nil)
     let openAfter = NSButton(checkboxWithTitle: L("Open results when finished"), target: nil, action: nil)
@@ -37,7 +38,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     let formatsScroll = NSScrollView()
     let formatHint = NSTextField(wrappingLabelWithString: L("Choose files first"))
     let removeFilesButton = NSButton(title: L("Remove Selected"), target: nil, action: nil)
-    let clearFilesButton = NSButton(title: L("Clear"), target: nil, action: nil)
+    let clearFilesButton = NSButton(title: L("Clear Queue"), target: nil, action: nil)
     let retryButton = NSButton(title: L("Retry Failed"), target: nil, action: nil)
     let optionsDisclosure = NSButton()
     let optionsBody = NSStackView()
@@ -62,7 +63,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     var formatExplanations: [String: NSTextField] = [:]
     var qualityControls: [String: CompressionControl] = [:]
     var isEstimatingSize = false
-    let formatReviewHint = uiLabel(L("Formats are detected from file contents where possible."), size: 13, color: .secondaryLabelColor)
+    let formatReviewHint = NSPopUpButton(frame: .zero, pullsDown: true)
+    var clearedQueue: QueueRecovery?
     var files: [String] = []
     var infos: [[String: Any]] = []
     var outputURL: URL?
@@ -73,6 +75,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     var publishedURLs: [URL] = []
     var resultsHere = false
     var process: Process?
+    private(set) var cancellationPrompt: NSAlert?
     var busy = false
     var eventBuffer = Data()
     var pendingFiles: [String] = []
@@ -131,17 +134,19 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         let openItem = NSMenuItem(title: L("Add Files…"), action: #selector(pickFiles), keyEquivalent: "o")
         openItem.target = self
         fileMenu.addItem(openItem)
-        addMenuItem(fileMenu, L("Clear File Queue"), #selector(clearFiles), symbol: "trash")
+        addMenuItem(fileMenu, L("Clear File Queue"), #selector(clearFiles), symbol: "clear")
         addMenuItem(fileMenu, L("Retry Failed Files"), #selector(retryFailed), symbol: "arrow.clockwise")
-        let hereItem = NSMenuItem(title: L("Convert Here"), action: #selector(convertHere), keyEquivalent: "\r")
-        hereItem.keyEquivalentModifierMask = [.command]
-        hereItem.target = self; fileMenu.addItem(hereItem)
+        let convertItem = NSMenuItem(title: L("Convert"), action: #selector(convertCurrentPlan), keyEquivalent: "\r")
+        convertItem.keyEquivalentModifierMask = [.command]
+        convertItem.target = self
+        fileMenu.addItem(convertItem)
+        addMenuItem(fileMenu, L("Convert Here"), #selector(convertHere), symbol: "arrow.down.doc")
         let destinationItem = NSMenuItem(title: L("Convert to Folder…"), action: #selector(convertToFolder), keyEquivalent: "\r")
         destinationItem.keyEquivalentModifierMask = [.command, .shift]
         destinationItem.target = self; fileMenu.addItem(destinationItem)
         fileMenu.addItem(.separator())
         addMenuItem(fileMenu, L("Open Default Destination"), #selector(openDefaultFolder), symbol: "folder")
-        addMenuItem(fileMenu, L("Show Results"), #selector(showResults), symbol: "folder.badge.checkmark")
+        addMenuItem(fileMenu, L("Show Results"), #selector(showResults), symbol: "arrow.up.forward.square")
         addMenuItem(fileMenu, L("Show Conversion Report"), #selector(showReport), symbol: "doc.text")
         addMenuItem(fileMenu, L("Copy Result Summary"), #selector(copySummary), symbol: "doc.on.doc")
         fileMenu.addItem(.separator())
@@ -210,13 +215,23 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     }
 
     func application(_ sender: NSApplication, openFiles filenames: [String]) {
-        if busy { queuePendingFiles(filenames) }
-        else {
-            files = filenames
-            if window != nil { loadFiles(filenames) }
-        }
+        let accepted = receiveOpenFiles(filenames)
         if window != nil { showConverter() }
-        sender.reply(toOpenOrPrint: .success)
+        sender.reply(toOpenOrPrint: accepted ? .success : .failure)
+    }
+
+    func receiveOpenFiles(_ filenames: [String]) -> Bool {
+        guard !filenames.isEmpty else { return false }
+        if busy { return queuePendingFiles(filenames) }
+        let selected = uniquePaths(filenames)
+        guard selected.count <= 1000 else {
+            status.stringValue = L("Select at most 1,000 files per batch.")
+            return false
+        }
+        // Finder can send an open request before the window exists.
+        if window == nil { files = selected }
+        else { loadFiles(selected) }
+        return true
     }
 
     @objc func pickFiles() {
@@ -229,7 +244,14 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         panel.allowsMultipleSelection = true
         panel.message = L("Add files to your conversion queue")
         if let path = preferences.string(forKey: "lastSourceFolder") { panel.directoryURL = URL(fileURLWithPath: path) }
-        if panel.runModal() == .OK { appendFiles(panel.urls.map(\.path)) }
+        if panel.runModal() == .OK { acceptPickedFiles(panel.urls.map(\.path)) }
+    }
+
+    func acceptPickedFiles(_ paths: [String]) {
+        guard !paths.isEmpty, !busy else { return }
+        guideController?.close()
+        showConverter()
+        appendFiles(paths)
     }
 
     @objc func pickDestination() {
@@ -247,7 +269,6 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         if panel.runModal() == .OK, let url = panel.url {
             outputURL = url
             here = false
-            location.selectItem(at: 2)
             refreshDestination()
             return true
         }
@@ -260,16 +281,31 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     }
 
     func refreshDestination() {
-        if here { location.selectItem(at: 0) }
-        else if outputURL == defaultFolder() { location.selectItem(at: 1) }
-        destination.title = L("Choose…")
-        destination.setAccessibilityLabel(destination.title)
-        destinationSummary.stringValue = here ? L("Save to: Beside source files") : L("Save to: ") + (outputURL ?? defaultFolder()).path
-        destinationSummary.toolTip = destinationSummary.stringValue
-        destinationPath.stringValue = here ? L("Converted files beside the originals. Existing names get a numbered suffix.") : L("Destination: %@", (outputURL ?? defaultFolder()).path)
-        destination.toolTip = here ? L("Single-file outputs go directly beside their sources. Companion files stay together in one folder.") : outputURL?.path
-        saveDefault.isEnabled = !busy && !here
+        let saved = defaultFolder()
+        let folder = outputURL ?? saved
+        let custom = !here && folder.standardizedFileURL.path != saved.standardizedFileURL.path
+        // A restored custom destination must also be selected in the menu.
+        // The conversion plan reads this menu immediately before launching.
+        location.item(at: 2)?.title = custom ? L("Selected folder") : L("Choose destination…")
+        location.selectItem(at: here ? 0 : (custom ? 2 : 1))
+        destinationParent.stringValue = here ? "" : L("New Converted folder in")
+        destinationParent.isHidden = here
+        destinationSummary.stringValue = here ? L("Save to: Beside source files") : folder.path
+        let fullLocation = here ? destinationSummary.stringValue : destinationParent.stringValue + " " + folder.path
+        destinationSummary.toolTip = fullLocation
+        destinationSummary.setAccessibilityValue(fullLocation)
+        destinationPath.stringValue = here
+            ? L("Copies go next to the originals. If a name is taken, a number is added.")
+            : L("A new Converted folder will be created in %@.", folder.path)
+        if !here && saveReports.state == .on {
+            destinationPath.stringValue += " " + L("The report includes source paths. Turn it off in Batch options before converting.")
+        }
+        location.toolTip = here ? L("Single-file outputs go directly beside their sources. Companion files stay together in one folder.") : folder.path
+        saveDefault.isHidden = !custom
+        saveDefault.isEnabled = !busy && custom
     }
+
+    @objc func reportOptionChanged() { refreshDestination() }
 
     @objc func locationChanged() {
         guard !busy else { return }
@@ -282,6 +318,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     }
 
     @objc func saveDefaultFolder() {
+        guard !busy else { return }
         syncLocationSelection()
         if let url = outputURL, !here {
             preferences.set(url.path, forKey: "defaultFolder")
@@ -296,8 +333,13 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         refreshDestination()
     }
 
-    @objc func convertHere() { guard canConvert else { return }; here = true; refreshDestination(); convertFiles() }
-    @objc func convertToFolder() { guard canConvert else { return }; if chooseFolder() { convertFiles() } }
+    var canUseConversionMenu: Bool {
+        canConvert && window?.isKeyWindow == true && window?.attachedSheet == nil
+    }
+
+    @objc func convertCurrentPlan() { guard canUseConversionMenu else { return }; convertFiles() }
+    @objc func convertHere() { guard canUseConversionMenu else { return }; here = true; refreshDestination(); convertFiles() }
+    @objc func convertToFolder() { guard canUseConversionMenu else { return }; if chooseFolder() { convertFiles() } }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(checkForUpdates) { return updater.canCheck }
@@ -311,7 +353,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         if let enabled = contextActionEnabled(menuItem.action) { return enabled }
         if menuItem.action == #selector(pickFiles) || menuItem.action == #selector(checkSetup) { return !busy }
         if menuItem.action == #selector(clearFiles) { return !busy && !files.isEmpty }
-        if menuItem.action == #selector(convertHere) || menuItem.action == #selector(convertToFolder) { return canConvert }
+        if menuItem.action == #selector(convertCurrentPlan) || menuItem.action == #selector(convertHere)
+            || menuItem.action == #selector(convertToFolder) { return canUseConversionMenu }
         if menuItem.action == #selector(showResults) { return !publishedURLs.isEmpty }
         if menuItem.action == #selector(showReport) { return !reportURLs.isEmpty }
         if menuItem.action == #selector(retryFailed) { return !busy && !failedPaths.isEmpty }
@@ -326,7 +369,11 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         menu.addItem(item)
     }
 
-    @objc func openGuide() { NSWorkspace.shared.open(URL(string: "https://github.com/samuel-zhang01/UltraConvert/blob/main/docs/USAGE.md")!) }
+    var guideURL: URL {
+        let file = Bundle.main.preferredLocalizations.first == "fr" ? "FR.md" : "USAGE.md"
+        return URL(string: "https://github.com/samuel-zhang01/UltraConvert/blob/main/docs/")!.appendingPathComponent(file)
+    }
+    @objc func openGuide() { NSWorkspace.shared.open(guideURL) }
 
     @objc func openFinderSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!)
@@ -372,9 +419,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             self.phase = ready ? (self.files.isEmpty ? .empty : .ready) : .attention
             self.status.stringValue = ready ? L("Setup checks passed. Finder switches are managed in System Settings.") : L("Setup needs attention. See the checks below.")
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-            let text = "UltraConvert \(version)\n\(report["environment"] ?? "")\n\n" + checks.map {
-                "\($0["ok"] as? Bool == true ? "✓" : "⚠") \($0["name"] ?? "Check"): \($0["detail"] ?? "")"
-            }.joined(separator: "\n\n") + "\n\n\(report["note"] ?? "")"
+            let text = SetupSummary.render(version: version, environment: report["environment"] as? String ?? "", checks: checks)
             let alert = NSAlert()
             alert.messageText = ready ? L("Your local setup is ready") : L("Repair your setup")
             alert.informativeText = L("These checks run locally. Copying does not send anything.")
@@ -405,6 +450,11 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
 
     func setBusy(_ value: Bool) {
         busy = value
+        if !value, let alert = cancellationPrompt {
+            cancellationPrompt = nil
+            if window?.attachedSheet === alert.window { window.endSheet(alert.window) }
+        }
+        guideController?.setBusy(value)
         if !value { progress.stopAnimation(nil); progress.isIndeterminate = false }
         choose.isEnabled = !value
         destination.isEnabled = !value
@@ -417,7 +467,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         skipSame.isEnabled = !value
         openAfter.isEnabled = !value
         saveReports.isEnabled = !value
-        saveDefault.isEnabled = !value && !here
+        saveDefault.isEnabled = !value && !saveDefault.isHidden
         refreshPresentation()
         if !value { automation?.manualBatchFinished() }
         if !value { updater.workDidFinish() }
@@ -470,11 +520,12 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
     }
 
-    func loadFiles(_ selected: [String]) {
+    func loadFiles(_ selected: [String], restoring recovery: QueueRecovery? = nil) {
         guard !busy else { queuePendingFiles(selected); return }
         let selected = uniquePaths(selected)
         guard selected.count <= 1000 else { status.stringValue = L("Select at most 1,000 files per batch."); return }
         guard !selected.isEmpty else { clearFiles(); return }
+        clearedQueue = nil
         for (key, popup) in selectors {
             if let value = popup.selectedItem?.representedObject as? String { draftTargets[key] = value }
         }
@@ -487,8 +538,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         resultURL = nil; resultURLs = []; lastSummary = ""
         reportURLs = []; publishedURLs = []; resultsHere = false
         reportButton.isHidden = true
-        crs.stringValue = ""; crs.isHidden = true
-        if let first = selected.first { preferences.set(URL(fileURLWithPath: first).deletingLastPathComponent().path, forKey: "lastSourceFolder") }
+        crs.stringValue = ""; crs.isHidden = true; crsLabel.isHidden = true
+        if recovery == nil, let first = selected.first { preferences.set(URL(fileURLWithPath: first).deletingLastPathComponent().path, forKey: "lastSourceFolder") }
         summary.stringValue = ""
         setBusy(true)
         phase = .inspecting
@@ -497,7 +548,10 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         progress.isIndeterminate = true; progress.startAnimation(nil)
         reveal.isHidden = true
         launch(["--inspect", "--jobs", String(jobs.indexOfSelectedItem + 1), "--"] + files) { code, output, error in
-            defer { self.loadPendingFiles() }
+            defer {
+                if let recovery { self.restoreQueueDetails(recovery) }
+                self.loadPendingFiles()
+            }
             self.progress.stopAnimation(nil); self.progress.isIndeterminate = false
             self.setBusy(false)
             guard code == 0, let data = output.data(using: .utf8),
@@ -515,6 +569,9 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
     }
 
+    // Match the quick navigation menu to the vertical order of the cards.
+    static let categoryOrder = ["image", "document", "video", "audio", "geo", "config"]
+
     func buildSelectors() {
         flushQualityPreferences()
         formats.arrangedSubviews.forEach { formats.removeArrangedSubview($0); $0.removeFromSuperview() }
@@ -528,29 +585,28 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             rejectedPreset = requested; presetFormat = nil
         }
         let defaults = ["image": "png", "geo": "gpkg", "document": "docx", "audio": "flac", "video": "mp4", "config": "json"]
-        for key in ["image", "document", "video", "audio", "geo", "config"] {
+        for key in Self.categoryOrder {
             guard let items = groups[key], let initial = items.first?["targets"] as? [String] else { continue }
             let common = initial.filter { target in items.allSatisfy { ($0["targets"] as? [String] ?? []).contains(target) } }
-            let names = ["image": L("Images"), "document": L("Documents & ebooks"), "video": L("Video"), "audio": L("Audio"), "geo": L("Geospatial"), "config": L("Structured data")]
-            let symbols = ["image": "photo", "document": "doc.text", "video": "film", "audio": "waveform", "geo": "map", "config": "curlybraces"]
-            let image = NSImageView(image: NSImage(systemSymbolName: symbols[key]!, accessibilityDescription: nil)!)
-            image.widthAnchor.constraint(equalToConstant: 18).isActive = true
-            let label = NSTextField(labelWithString: "\(names[key]!) · \(items.count)")
-            label.font = .systemFont(ofSize: 13, weight: .medium)
+            guard let group = FormatCatalog.groups.first(where: { $0.id == key }) else { continue }
+            let image = uiSymbol(group.symbol, size: 14)
+            let label = uiLabel("\(group.title) · \(items.count)", size: 13, weight: .medium)
             let popup = NSPopUpButton()
-            popup.addItems(withTitles: common.map { $0 == "alac" ? L("ALAC (lossless .m4a)") : $0.uppercased() })
+            popup.addItems(withTitles: common.map { $0 == "alac" ? "ALAC (.m4a)" : $0.uppercased() })
             for (index, format) in common.enumerated() { popup.item(at: index)?.representedObject = format }
             let remembered = preferences.dictionary(forKey: "formats") as? [String: String] ?? [:]
             let preferred = [presetFormat, draftTargets[key], remembered[key], defaults[key]]
                 .compactMap { $0 }.first { common.contains($0) }
             if let preferred, let index = common.firstIndex(of: preferred) { popup.selectItem(at: index) }
             popup.target = self; popup.action = #selector(formatChanged(_:))
-            popup.setAccessibilityLabel(L("%@ output format", names[key]!))
-            let heading = NSStackView(views: [image, label]); heading.spacing = 8
-            let row = NSStackView(views: [heading, popup])
-            row.orientation = .vertical; row.alignment = .leading; row.spacing = 4
+            popup.setAccessibilityLabel(L("%@ output format", group.title))
+            let heading = NSStackView(views: [image, label, NSView(), popup]); heading.spacing = 6
+            let row = NSStackView(views: [heading])
+            row.orientation = .vertical; row.alignment = .leading; row.spacing = 8
+            heading.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true
+            popup.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.42).isActive = true
             let advice = uiLabel(FormatCatalog.advice(popup.selectedItem?.representedObject as? String ?? "", surround: items.contains { ($0["channels"] as? Int ?? 0) > 2 }), size: 13, color: .labelColor)
-            advice.isSelectable = true; advice.setAccessibilityLabel(L("Format advice for %@", names[key]!))
+            advice.isSelectable = true; advice.setAccessibilityLabel(L("Format advice for %@", group.title))
             row.addArrangedSubview(advice); advice.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true; formatExplanations[key] = advice
             if ["audio", "video", "image"].contains(key) {
                 let quality = CompressionControl(category: key, target: popup.selectedItem?.representedObject as? String ?? "", infos: items, preferences: preferences)
@@ -560,17 +616,27 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                 row.addArrangedSubview(quality); quality.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true
                 qualityControls[key] = quality
             }
+            if key == "geo" {
+                for field in [crsLabel, crs] {
+                    row.addArrangedSubview(field)
+                    field.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true
+                }
+            }
+            if !selectors.isEmpty {
+                let divider = NSBox(); divider.boxType = .separator
+                formats.addArrangedSubview(divider)
+                divider.widthAnchor.constraint(equalTo: formats.widthAnchor).isActive = true
+            }
             formats.addArrangedSubview(row)
-            popup.widthAnchor.constraint(equalTo: formats.widthAnchor).isActive = true
             row.widthAnchor.constraint(equalTo: formats.widthAnchor).isActive = true
             selectors[key] = popup
         }
         crs.isHidden = groups["geo"] == nil; crsLabel.isHidden = crs.isHidden
-        formatReviewHint.stringValue = selectors.count > 1 ? L("%ld file types · scroll this panel to review every format and quality setting.", selectors.count) : L("Formats are detected from file contents where possible.")
+        updateFormatNavigation()
         refreshPlan()
         if let presetFormat, canConvert { status.stringValue += L(" %@ selected.", presetFormat.uppercased()) }
         presetFormat = nil
-        summary.stringValue = L("Right-click a file to reveal its original, copy its name or remove it from the queue. Originals and existing outputs are kept.")
+        summary.stringValue = ""
         refreshDestination()
         refreshQueue()
         InterfaceMotion.reveal(formats)
@@ -612,6 +678,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                 guard let data = line.data(using: .utf8) else { return nil }
                 return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             }.last(where: { $0["event"] as? String == "complete" })
+            var reportWarning: String?
             if let report = final {
                 self.resultURL = URL(fileURLWithPath: report["output"] as? String ?? "")
                 self.resultURLs = (report["outputs"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
@@ -634,11 +701,12 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                 if (report["report_failures"] as? Int ?? 0) > 0 {
                     self.phase = .attention
                     self.summary.stringValue = L("Some reports could not be saved. Check each file in the queue. Completed outputs are safe.")
+                    reportWarning = self.summary.stringValue
                 } else if self.reportURLs.isEmpty {
                     self.summary.stringValue = errors.isEmpty ? L("Originals retained. No conversion report saved.") : L("Review errors in the queue. Retry Failed selects only those files. No conversion report saved.")
                 } else if !errors.isEmpty {
                     self.summary.stringValue = (errors.count == 1 ? L("1 file needs attention.") : L("%ld files need attention.", errors.count))
-                        + " " + L("Right-click a failed file to copy its error details, or open Report. Retry Failed loads only those files for review.")
+                        + " " + L("Select a failed file and press Space for details, or open Report. Retry Failed loads those files for review.")
                 } else if self.publishedURLs.isEmpty {
                     self.summary.stringValue = L("No new files were created. Matching files stayed at their original locations; see Report for details.")
                 } else if self.resultsHere {
@@ -659,7 +727,19 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                 self.summary.stringValue = String(error.suffix(1200))
             }
             self.refreshPresentation()
+            self.announceBatchOutcome(reportWarning: reportWarning)
         }
+    }
+
+    // Announce the final counts once. Progress ticks and raw paths stay silent.
+    func batchAnnouncement(reportWarning: String?) -> String {
+        [status.stringValue, reportWarning].compactMap { $0 }.joined(separator: " ")
+    }
+
+    func announceBatchOutcome(reportWarning: String?) {
+        guard let window, window.isKeyWindow, phase == .complete || phase == .attention else { return }
+        NSAccessibility.post(element: window, notification: .announcementRequested,
+            userInfo: [.announcement: batchAnnouncement(reportWarning: reportWarning), .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
     func handleEvents(_ chunk: Data) {
@@ -710,8 +790,32 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         else if resultURLs.count > 1 { NSWorkspace.shared.activateFileViewerSelecting(Array(resultURLs.prefix(8))) }
         else if let url = resultURL { NSWorkspace.shared.open(url) }
     }
+    // Closing a window or quitting must never silently discard a long encode.
+    // The Cancel button remains a direct action. A late sheet reply cannot
+    // cancel another job after the one that prompted it has finished.
+    private func confirmInterruption() {
+        guard phase == .converting else { cancelConversion(); return }
+        guard let window, cancellationPrompt == nil, window.attachedSheet == nil, cancel.isEnabled else { return }
+        let prompt = NSAlert()
+        prompt.messageText = L("Cancel the current conversion?")
+        prompt.informativeText = L("Completed files stay on disk. Cancelling discards work on unfinished files and leaves the converter open.")
+        let keep = prompt.addButton(withTitle: L("Keep Converting"))
+        keep.keyEquivalent = "\u{1b}"
+        prompt.addButton(withTitle: L("Cancel Conversion")).hasDestructiveAction = true
+        prompt.window.defaultButtonCell = keep.cell as? NSButtonCell
+        cancellationPrompt = prompt
+        window.makeKeyAndOrderFront(nil)
+        prompt.beginSheetModal(for: window) { [weak self, weak prompt] response in
+            guard let self, let prompt, self.cancellationPrompt === prompt else { return }
+            self.cancellationPrompt = nil
+            if response == .alertSecondButtonReturn && self.busy && self.phase == .converting {
+                self.cancelConversion()
+            }
+        }
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if busy { cancelConversion(); return false }
+        if busy { confirmInterruption(); return false }
         if automation?.keepsRunning == true { sender.orderOut(nil); if rulesController?.window?.isVisible != true { NSApp.setActivationPolicy(.accessory) }; return false }
         NSApp.terminate(nil); return true
     }
@@ -719,7 +823,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         // An update must never cancel a conversion to get the app out of its way.
         if updater.isRelaunching && busy { return .terminateCancel }
         if rulesController?.window?.isVisible == true && rulesController?.mayDiscard() == false { return .terminateCancel }
-        if busy { cancelConversion(); return .terminateCancel }
+        if busy { confirmInterruption(); return .terminateCancel }
         rulesController?.cancelPreview()
         automation?.stop()
         if automation?.running == true || (rulesController?.previewWorkCount ?? 0) > 0 { waitingForAutomationQuit = true; return .terminateLater }

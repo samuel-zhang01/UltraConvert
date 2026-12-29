@@ -53,6 +53,13 @@ struct RuleEditorTests {
         let content = editor.window!.contentView!, frame = view.convert(view.bounds, to: content)
         check(frame.width > 0 && frame.height > 0 && frame.minX >= -1 && frame.maxX <= content.bounds.width + 1 && frame.minY >= -1 && frame.maxY <= content.bounds.height + 1, label)
     }
+    static func checkFieldFocus(_ field: NSControl, in editor: FolderRulesWindow, _ label: String) {
+        editor.window!.contentView!.layoutSubtreeIfNeeded()
+        let canvas = editor.editorScroll.documentView!, frame = field.convert(field.bounds, to: canvas)
+        check(!field.isHiddenOrHasHiddenAncestor && !frame.isEmpty && editor.editorScroll.documentVisibleRect.contains(frame), "\(label) is fully visible at minimum height")
+        let responder = editor.window!.firstResponder
+        check(responder === field || (field.currentEditor() != nil && responder === field.currentEditor()), "\(label) has keyboard focus, got \(String(describing: responder))")
+    }
     static func button(_ editor: FolderRulesWindow, _ label: String) -> RuleButton {
         guard let result = descendants(editor.window!.contentView!).compactMap({ $0 as? RuleButton }).first(where: { $0.accessibilityLabel() == label }) else {
             fail("Missing native button: " + label)
@@ -90,6 +97,74 @@ struct RuleEditorTests {
         editor.selectedID = rule.id; editor.draft = rule
         editor.rebuildEditor(resetScroll: true); editor.reloadList()
     }
+    static func checkOriginalConsent(_ rule: WatchRule, in editor: FolderRulesWindow, root: URL) throws {
+        let archive = root.appendingPathComponent("Archive"), otherArchive = root.appendingPathComponent("Other archive")
+        let otherInbox = root.appendingPathComponent("Other inbox")
+        for folder in [archive, otherArchive, otherInbox] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        func choose(_ policy: OriginalPolicy) {
+            select(editor.policy, value: policy.rawValue)
+            check(editor.policy.sendAction(editor.policy.action, to: editor.policy.target), "The original policy popup dispatches its installed action")
+            editor.gather()
+            check(editor.draft.originalPolicy == policy && !editor.draft.acknowledgedRemoval && editor.acknowledge.state == .off, "Changing the original action to \(policy) clears approval")
+        }
+        func confirm(_ policy: OriginalPolicy) {
+            let action = policy == .archive ? "the archive" : "the Trash"
+            check(editor.acknowledge.window === editor.window && editor.acknowledge.title == "I agree to move originals to \(action) after saving each result", "Consent names the selected action and when it runs")
+            editor.acknowledge.state = .on
+            check(editor.acknowledge.sendAction(editor.acknowledge.action, to: editor.acknowledge.target) && editor.draft.acknowledgedRemoval, "Only checking the visible box confirms \(policy)")
+        }
+        try install(rule, in: editor)
+        choose(.archive)
+        check(button(editor, "Archive originals here — choose folder").isEnabled, "Archive reveals its destination picker")
+        editor.setFolder(\.archiveFolder, to: archive.path)
+        confirm(.archive)
+        check(editor.saveRule(), "An approved archive draft saves")
+        let accepted = editor.draft
+        check(try editor.runtime.store.load() == [accepted], "Approval survives storage for the accepted rule")
+        let reopened = FolderRulesWindow(runtime: editor.runtime)
+        reopened.gather()
+        check(reopened.acknowledge.state == .on && reopened.draft == accepted && !reopened.hasUnsavedChanges, "Opening an approved rule restores the checked box without phantom edits")
+        reopened.window?.orderOut(nil)
+        let previous = editor.acknowledge
+        choose(.trash)
+        check(editor.flowSummary.stringValue.contains("sent to Trash"), "Trash updates the live summary")
+        _ = previous.sendAction(previous.action, to: previous.target)
+        editor.acknowledge.state = .on; editor.gather()
+        check(!editor.draft.acknowledgedRemoval, "Neither a stale archive control nor collecting form values can approve Trash")
+        editor.acknowledge.state = .off
+        editor.enabled.state = .on
+        check(!editor.saveRule() && editor.runtime.rules == [accepted], "An unapproved switch to Trash cannot enable or replace the saved rule")
+        check(!editor.unsavedLabel.isHidden && editor.save.bezelColor != nil, "A failed save keeps the unsaved reminder and primary action")
+        editor.enabled.state = .off
+        confirm(.trash)
+        choose(.archive)
+        confirm(.archive)
+        editor.acknowledge.state = .off
+        editor.gather()
+        check(!editor.draft.acknowledgedRemoval, "Collecting an unchecked box revokes an existing approval even before its action fires")
+        confirm(.archive)
+        choose(.keep)
+        check(editor.acknowledge.window == nil && editor.flowSummary.stringValue.contains("original kept"), "Keep hides the approval control and explains that originals stay in the inbox")
+        choose(.trash)
+        confirm(.trash)
+        choose(.keep)
+        choose(.archive)
+        confirm(.archive)
+        editor.setFolder(\.archiveFolder, to: archive.path)
+        check(editor.draft == accepted, "Choosing the same archive keeps existing approval")
+        editor.setFolder(\.archiveFolder, to: otherArchive.path)
+        editor.gather()
+        check(!editor.draft.acknowledgedRemoval && editor.acknowledge.state == .off, "Changing the archive requires fresh approval")
+        confirm(.archive)
+        editor.setFolder(\.inputFolder, to: otherInbox.path)
+        editor.gather()
+        check(!editor.draft.acknowledgedRemoval && editor.acknowledge.state == .off, "Changing the inbox requires fresh approval")
+        check(editor.resolveUnsavedChanges(.alertThirdButtonReturn) && editor.draft == accepted && editor.acknowledge.state == .on, "Discarding edits restores only the saved approval")
+        check(editor.unsavedLabel.isHidden && editor.save.bezelColor == nil, "Discarding edits clears the unsaved reminder and button emphasis")
+        button(editor, "Duplicate").invoke()
+        check(editor.draft.id != accepted.id && editor.draft.originalPolicy == .archive && !editor.draft.acknowledgedRemoval && editor.acknowledge.state == .off, "A disabled duplicate retains the action without approval")
+        check(try editor.runtime.store.load() == [accepted, editor.draft], "Duplicating leaves the accepted rule intact on disk")
+    }
     static func main() throws {
         _ = NSApplication.shared
         let fm = FileManager.default
@@ -104,8 +179,12 @@ struct RuleEditorTests {
 
         check(editor.selectedID == nil && editor.conditions.isEmpty && editor.steps.isEmpty && editor.exampleLabels.isEmpty, "Empty editor contains no stale rule controls")
         check(!editor.save.isEnabled && !editor.test.isEnabled && editor.flowSummary.stringValue.contains("WHEN a file arrives"), "Empty editor explains the flow before enabling actions")
+        let confirmation = editor.existingFilesConfirmation()
+        let warning = confirmation.informativeText.components(separatedBy: "\n\n").first ?? ""
+        check(warning.contains("archive originals") && warning.contains("Trash") && warning.contains("after saving"), "The first paragraph names both consequences of running rules on existing files")
+        check(confirmation.buttons.map(\.title) == ["Cancel", "Run Existing Files"] && confirmation.informativeText.contains("1,000") && confirmation.informativeText.contains("may run again"), "Existing files confirmation defaults to Cancel and explains the queue limit and repeat processing")
         check(!button(editor, "Add Convert action").isEnabled && !button(editor, "Add Rename action").isEnabled, "The persistent action palette waits until a rule is selected")
-        check(["Audio → MP3", "Images → WebP", "Blank Flow"].allSatisfy { button(editor, $0).isEnabled }, "Empty editor offers concrete starting templates")
+        check(["Audio → MP3", "Images → WebP", "Blank rule"].allSatisfy { button(editor, $0).isEnabled }, "Empty editor offers concrete starting templates")
         button(editor, "Audio → MP3").invoke()
         check(runtime.rules.count == 1 && editor.selectedID == runtime.rules.first?.id && !editor.draft.enabled, "Template button creates a saved disabled rule")
         check(editor.draft.conditions == [.init(field: .category, value: "audio")] && editor.draft.steps == [.init(kind: .convert, value: "mp3")], "Audio template has the promised condition and action")
@@ -114,11 +193,12 @@ struct RuleEditorTests {
         rule.conditions = [.init(field: .format, value: "wav")]; rule.steps = [.init(kind: .convert, value: "mp3")]; rule.settleSeconds = 7
         try install(rule, in: editor)
         let reopened = FolderRulesWindow(runtime: runtime)
-        check(reopened.selectedID == rule.id && reopened.message.stringValue.contains("check this saved flow") && !reopened.message.stringValue.contains("Choose a template"), "Cold loaded rule guidance matches the selected saved flow")
+        check(reopened.selectedID == rule.id && reopened.message.stringValue.contains("check this saved rule") && !reopened.message.stringValue.contains("Choose a template"), "Cold loaded rule guidance matches the selected saved flow")
         reopened.window?.orderOut(nil)
         editor.gather()
         check(editor.draft == rule && editor.settle.selectedItem?.representedObject as? Double == 7, "A valid custom seven-second wait round-trips without phantom edits")
         check(!editor.editingStatus.stringValue.contains("Unsaved"), "Opening an unchanged custom-wait rule stays clean")
+        check(editor.unsavedLabel.isHidden && editor.save.bezelColor == nil, "The persistent save reminder starts hidden for a clean rule")
         button(editor, "Arrival Options…").invoke()
         check(editor.showsArrivalOptions && editor.settle.superview != nil && editor.draft.settleSeconds == 7, "Arrival options reveal the selected custom wait")
         button(editor, "Hide Arrival Options").invoke()
@@ -152,7 +232,7 @@ struct RuleEditorTests {
         check(editor.draft.conditions.count == 1, "The model guard preserves the last condition even if its callback is invoked")
         editor.matching.selectItem(at: 1)
         check(editor.matching.sendAction(editor.matching.action, to: editor.matching.target), "Matching popup dispatches its installed native action")
-        check(!editor.draft.matchAll && editor.flowSummary.stringValue.contains("match any 1 condition"), "ANY selection updates the model and live flow summary")
+        check(!editor.draft.matchAll && editor.flowSummary.stringValue.contains("match 1 condition") && !editor.flowSummary.stringValue.contains("(s)"), "ANY selection updates the model and uses a singular summary for one condition")
         editLive(editor.conditions[0].1 as! NSTextField, value: "Do not lose this", editor: editor)
         let prefixType = conditionType(editor, 0); select(prefixType, value: MatchField.namePrefix.rawValue); prefixType.invoke()
         check(editor.draft.conditions[0] == .init(field: .namePrefix, value: "Do not lose this"), "Changing filename Contains to Prefix preserves active text")
@@ -176,6 +256,8 @@ struct RuleEditorTests {
         editor.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: renameField))
         check(editor.draft.steps[1].value == "{name}-finished-{format}" && exampleNames(editor)[1] == "Example-finished-mp3.mp3" && liveExample.stringValue.hasPrefix("Illustration using WAV input"), "Typing a rename template immediately updates an explicitly illustrative output example")
         check(editor.exampleLabels[1] === liveExample && runtime.rules == [rule] && editor.editingStatus.stringValue.contains("Unsaved changes"), "Live typing preserves the control hierarchy and keeps changes unsaved")
+        check(editor.unsavedLabel.stringValue == "Unsaved changes" && !editor.unsavedLabel.isHiddenOrHasHiddenAncestor && editor.save.bezelColor == .controlAccentColor, "Typing unsaved edits highlights Save Rule and shows a persistent text reminder")
+        check(editor.save.keyEquivalent == "s" && editor.save.keyEquivalentModifierMask == .command && editor.window?.defaultButtonCell !== editor.save.cell, "An emphasized Save Rule keeps Command-S and does not claim Return")
         editLive(renameField, value: "{name}-live-{format}", editor: editor)
         let oldUp = button(editor, "Move action 2 up"); oldUp.invoke()
         check(editor.draft.steps[0] == .init(kind: .rename, value: "{name}-live-{format}") && editor.draft.steps[1].kind == .convert, "Moving an action commits active rename text before changing order")
@@ -197,6 +279,9 @@ struct RuleEditorTests {
         check(editor.draft.steps.count == 1, "One-action guards hold when disabled callbacks are invoked directly")
         editor.save.invoke()
         check(runtime.rules == [editor.draft] && editor.draft.settleSeconds == 7 && !editor.editingStatus.stringValue.contains("Unsaved changes"), "Save Rule persists the edited block flow and custom wait through its actual native callback")
+        check(editor.unsavedLabel.isHidden && editor.save.bezelColor == nil, "A successful save clears both persistent indicators")
+        editor.jumpToBlock("DO")
+        checkFieldFocus(editor.steps[0].1, in: editor, "Navigating to a rename-first rule")
         check(try runtime.store.load() == [editor.draft], "A saved editor flow reloads from disk with the same actions, conditions and settings")
         let previousRuleID = editor.selectedID; editor.newRule(template: 1)
         check(runtime.rules.count == 2 && editor.selectedID == runtime.rules.last?.id && editor.selectedID != previousRuleID && editor.draft.id == runtime.rules.last?.id && !editor.draft.enabled, "Adding a new rule selects its disabled draft instead of the old cached table row")
@@ -218,15 +303,7 @@ struct RuleEditorTests {
         var extraction = rule; extraction.conditions = [.init(field: .format, value: "mp4")]; extraction.steps = [.init(kind: .convert, value: "mp3"), .init(kind: .convert, value: "opus")]; extraction.enabled = true
         try extraction.validate(roots: [inbox.path]); check(extraction.steps.count == 2, "Video-to-audio extraction followed by another audio conversion remains valid")
 
-        try install(rule, in: editor)
-        select(editor.policy, value: "archive"); editor.policy.invoke()
-        check(editor.draft.originalPolicy == .archive && editor.acknowledge.window === editor.window && button(editor, "Archive originals here — choose folder").isEnabled, "The actual original policy popup reveals archive destination and acknowledgement controls")
-        editor.acknowledge.state = .on
-        check(editor.acknowledge.sendAction(editor.acknowledge.action, to: editor.acknowledge.target) && editor.draft.acknowledgedRemoval, "Original-removal acknowledgement dispatches its installed action and updates the draft")
-        select(editor.policy, value: "trash"); editor.policy.invoke()
-        check(editor.draft.originalPolicy == .trash && editor.acknowledge.window === editor.window && editor.flowSummary.stringValue.contains("sent to Trash"), "Selecting Trash updates its original-file consequence in the live flow")
-        select(editor.policy, value: "keep"); editor.policy.invoke()
-        check(editor.draft.originalPolicy == .keep && editor.acknowledge.window == nil && editor.flowSummary.stringValue.contains("original kept"), "Keep hides destructive acknowledgement and explains that the source remains")
+        try checkOriginalConsent(rule, in: editor, root: root)
         try install(rule, in: editor)
         let previewFile = inbox.appendingPathComponent("Preview.wav"); try Data("PREVIEW".utf8).write(to: previewFile)
         editor.startPreview(previewFile, rule: editor.draft)
@@ -294,16 +371,37 @@ struct RuleEditorTests {
         let beforeScroll = clip.bounds.origin.y
         button(editor, "Remove condition 12").invoke()
         check(abs(clip.bounds.origin.y - beforeScroll) < 2, "A structural edit preserves the current editor scroll position")
-        for (title, key) in [("Inbox", "WHEN"), ("Match", "IF"), ("Actions", "DO"), ("Output", "SAVE"), ("Original", "AFTER")] {
-            button(editor, "Jump to " + title + " block").invoke()
+        button(editor, "Add Condition").invoke()
+        checkFieldFocus(editor.conditions[11].1, in: editor, "The twelfth condition value")
+        button(editor, "Remove action 8").invoke()
+        button(editor, "Add Convert action").invoke()
+        checkFieldFocus(editor.steps[7].1, in: editor, "The eighth action format")
+        check(descendants(actionBlocks(editor)[7]).contains { ($0 as? NSTextField)?.stringValue == "ACTION 8 · Convert to" }, "The numbered action heading identifies the action")
+        let destinations: [(String, String, NSControl)] = [
+            ("Inbox", "WHEN", button(editor, "Watch this inbox — choose folder")),
+            ("Match", "IF", editor.matching),
+            ("Actions", "DO", editor.steps[0].1),
+            ("Output", "SAVE", button(editor, "Save converted results here — choose folder")),
+            ("Original", "AFTER", editor.policy)
+        ]
+        for (title, key, field) in destinations {
+            let jump = button(editor, "Jump to " + title + " block")
+            editor.window!.makeFirstResponder(jump)
+            check(jump.sendAction(jump.action, to: jump.target), "The keyboard navigation button dispatches its native action")
             let node = editor.flowNodes[key]!, canvas = editor.editorScroll.documentView!
             check(node.convert(node.bounds, to: canvas).intersects(clip.bounds), "A persistent flow navigator brings its actual block into the visible editor")
+            checkFieldFocus(field, in: editor, "Navigation to \(title)")
         }
+        check(!editor.name.convert(editor.name.bounds, to: editor.editorScroll.documentView!).intersects(clip.bounds) && !editor.unsavedLabel.isHiddenOrHasHiddenAncestor, "The unsaved reminder remains visible when the rule name scrolls away")
+        visibleFrame(editor.unsavedLabel, in: editor, "The unsaved reminder fits in the minimum window above Save Rule")
+        let reminderFrame = editor.unsavedLabel.convert(editor.unsavedLabel.bounds, to: nil), saveFrame = editor.save.convert(editor.save.bounds, to: nil)
+        check(reminderFrame.minY > saveFrame.maxY && abs(reminderFrame.maxX - saveFrame.maxX) < 8, "The unsaved reminder aligns above Save Rule")
         let tabs = editor.viewTabs!
         tabs.selectedSegment = 1; _ = tabs.sendAction(tabs.action, to: tabs.target)
         check(editor.editorScroll.isHidden && !editor.activityScroll.isHidden, "Activity tab dispatches its installed native action")
         button(editor, "Jump to Actions block").invoke()
         check(tabs.selectedSegment == 0 && !editor.editorScroll.isHidden && editor.activityScroll.isHidden, "Flow navigation returns from Activity to the visible rule builder")
+        checkFieldFocus(editor.steps[0].1, in: editor, "The first action after navigating from Activity")
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             editor.window!.appearance = NSAppearance(named: appearance)
             editor.window!.contentView!.layoutSubtreeIfNeeded()
@@ -385,6 +483,7 @@ struct RuleEditorTests {
         tabs.selectedSegment = 1; editor.changeTab(tabs)
         button(editor, "Add Rename action").invoke()
         check(tabs.selectedSegment == 0 && !editor.editorScroll.isHidden && editor.activityScroll.isHidden, "Adding an action from Activity returns to its visible builder instead of changing a hidden flow")
+        checkFieldFocus(editor.steps[1].1, in: editor, "The new rename template after leaving Activity")
         try install(maximum, in: editor)
         // Exercise the production animation path in a real NSApplication.run
         // event loop, then interrupt it with rebuilding, tab changes and an
@@ -443,6 +542,7 @@ struct RuleEditorTests {
             let original = editor.flowNodes["AFTER"]!
             let acknowledgement = editor.acknowledge.convert(editor.acknowledge.bounds, to: original)
             check(!editor.acknowledge.isHiddenOrHasHiddenAncestor && acknowledgement.minX >= 20 && acknowledgement.maxX <= original.bounds.width - 20, "Archive and Trash acknowledgement fits within compact puzzle content padding")
+            check(acknowledgement.width >= editor.acknowledge.intrinsicContentSize.width, "The full consent label is readable at minimum width")
             for label in descendants(original).compactMap({ $0 as? NSTextField }) {
                 check((label.font?.pointSize ?? 0) >= 12, "Original-file instructions remain legible at compact width")
             }

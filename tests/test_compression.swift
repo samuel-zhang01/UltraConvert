@@ -27,7 +27,30 @@ import AppKit
         control.custom.state = .on; control.changed(control.custom)
         control.slider.doubleValue = 100; control.changed(control.slider)
         expect(control.quality == 100 && control.estimate.stringValue.contains("Estimated audio size"))
-        expect(control.estimate.stringValue.contains("actual size varies"))
+        expect(control.estimate.stringValue.contains("Short clips can vary more."))
+        expect(control.slider.accessibilityLabel() == "MP3 quality in Audio")
+        expect(control.slider.accessibilityHelp()?.contains("bitrate") == true)
+        expect(control.slider.accessibilityValueDescription() == "320 kb/s")
+        // The quality label, accessible value and estimate change together.
+        // Deliver key events, since a slider can implement moveLeft yet fail
+        // to dispatch the corresponding key when it has focus.
+        func arrow(_ code: UInt16, _ character: Int) -> NSEvent {
+            let text = String(UnicodeScalar(character)!)
+            return NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
+                timestamp: 0, windowNumber: 0, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!
+        }
+        let atMaximum = control.estimate.stringValue
+        control.slider.keyDown(with: arrow(123, NSLeftArrowFunctionKey))
+        expect(control.valueLabel.stringValue == "256 kb/s")
+        expect(control.slider.accessibilityValueDescription() == "256 kb/s")
+        expect(control.estimate.stringValue != atMaximum)
+        control.slider.keyDown(with: arrow(124, NSRightArrowFunctionKey))
+        expect(control.quality == 100 && control.estimate.stringValue == atMaximum)
+        let attributed = control.estimate.attributedStringValue
+        let first = attributed.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        let last = attributed.attribute(.font, at: attributed.length - 1, effectiveRange: nil) as? NSFont
+        expect(first!.pointSize > last!.pointSize)
         control.infos = [[:]]; control.refresh()
         expect(control.estimate.stringValue.contains("known duration") && control.estimate.stringValue.contains("48 kHz"))
         let app = ConverterApp(preferences: isolated)
@@ -60,6 +83,12 @@ import AppKit
             expect(item.estimate.stringValue.contains("no reliable estimate"))
         }
         let video = CompressionControl(category: "video", target: "mp4", infos: [["duration": 60.0]], preferences: isolated)
+        expect(video.slider.accessibilityHelp()?.contains("1 to 100") == true)
+        video.target = "mp3"; video.refresh()
+        expect(video.slider.accessibilityLabel() == "MP3 quality in Video")
+        expect(video.slider.accessibilityHelp()?.contains("bitrate") == true)
+        video.target = "mp4"; video.refresh()
+        expect(video.slider.accessibilityLabel() == "MP4 quality in Video")
         var estimateRequests = 0
         video.estimateAction = { _ in estimateRequests += 1 }
         video.custom.state = .on; video.refresh()

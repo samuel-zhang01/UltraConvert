@@ -89,7 +89,7 @@ extension ConverterApp: NSMenuDelegate {
             error.pointee = L("Select between 1 and 1,000 files in Finder.") as NSString; return
         }
         if format == "choose" {
-            formatPicker = FormatPicker(count: paths.count, choose: { [weak self] target in
+            formatPicker = FormatPicker(count: paths.count, paths: paths, choose: { [weak self] target in
                 guard let self else { return }; guard !self.busy else { self.status.stringValue = L("A batch is running. Wait or cancel, then choose a format again."); return }; self.presetFormat = target; self.here = true; self.refreshDestination(); self.loadFiles(paths); self.showConverter()
             })
             formatPicker?.showWindow(nil); formatPicker?.window?.makeKeyAndOrderFront(nil); NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
@@ -107,12 +107,14 @@ extension ConverterApp: NSMenuDelegate {
         return paths.map { URL(fileURLWithPath: $0).standardizedFileURL.path }.filter { seen.insert($0).inserted }
     }
 
-    func queuePendingFiles(_ paths: [String]) {
+    @discardableResult
+    func queuePendingFiles(_ paths: [String]) -> Bool {
         let combined = uniquePaths(pendingFiles + paths)
         guard combined.count <= 1000 else {
-            status.stringValue = L("Incoming selection exceeds 1,000 files; the current batch continues."); return
+            status.stringValue = L("Incoming selection exceeds 1,000 files; the current batch continues."); return false
         }
         pendingFiles = combined
+        return true
     }
 
     func resetOutcomes() {

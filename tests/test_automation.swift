@@ -44,10 +44,10 @@ struct AutomationTests {
         checks += 1
     }
     static func rejects(_ label: String, _ operation: () throws -> Void) { do { try operation(); fail(label + " (operation did not reject)") } catch { checks += 1 } }
-    static func spin(_ until: () -> Bool, timeout: TimeInterval = 12) {
+    static func spin(_ until: () -> Bool, timeout: TimeInterval = 12, line: Int = #line) {
         let deadline = Date().addingTimeInterval(timeout)
         while !until(), Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.025)) }
-        check(until(), "Timed out waiting for native watcher")
+        check(until(), "Timed out waiting for native watcher at line \(line)")
     }
     static func main() throws {
         _ = NSApplication.shared
@@ -214,10 +214,10 @@ struct AutomationTests {
         check(batchRuntime.runExisting() == 998 && batchRuntime.pendingCount == 1000, "Real pending arrivals plus Run Existing never exceed the thousand-file waiting limit")
         check(batchRuntime.runExisting() == 0 && batchRuntime.pendingCount == 1000, "Repeated requests neither requeue pending files nor claim that full-queue work was added")
         let overflowArrival = bulk.appendingPathComponent("Z-overflow.mp3"); try Data("overflow".utf8).write(to: overflowArrival)
-        spin({ batchRuntime.status.contains("1 arrival(s) skipped") })
+        spin({ batchRuntime.status.contains("Skipped while full: 1.") })
         batchRuntime.updateStatus()
         check(batchRuntime.pendingCount == 1000 && batchRuntime.status.contains("Run Existing Files after the queue drains"), "Queue overflow remains visible after routine status refreshes instead of silently dropping its warning")
-        try fm.removeItem(at: overflowArrival); spin({ !batchRuntime.status.contains("skipped") })
+        try fm.removeItem(at: overflowArrival); spin({ !batchRuntime.status.contains("Skipped while full:") })
         check(batchRuntime.pendingCount == 1000, "Removing the skipped arrival clears its warning without disturbing already waiting work")
         batchRuntime.stop()
         let rulesWindow = FolderRulesWindow(runtime: runtime)
@@ -234,7 +234,7 @@ struct AutomationTests {
         }
         check(rulesWindow.message.frame.height <= 70 && rulesWindow.message.toolTip == rulesWindow.message.stringValue, "Long diagnostics stay bounded and retain their full tooltip")
         check(rulesWindow.conditions.count == rule.conditions.count && rulesWindow.steps.count == rule.steps.count, "Modular editor mirrors model")
-        check(rulesWindow.setupGuide.stringValue.contains("Preview a file; nothing changes") && rulesWindow.setupGuide.stringValue.contains("Enable and Save Rule"), "Setup checklist remains visible after choosing a rule")
+        check(rulesWindow.setupGuide.stringValue.contains("Preview without making changes") && rulesWindow.setupGuide.stringValue.contains("Enable the rule and save"), "Setup checklist remains visible after choosing a rule")
         check(rulesWindow.matching.toolTip?.contains("ALL requires every condition") == true && rulesWindow.settle.toolTip?.contains("wait starts over") == true, "Matching and stable-file wait controls explain their meaning")
         check(!rulesWindow.viewPreviewDetails.isEnabled && rulesWindow.previewDetails == nil, "Preview details start unavailable")
         let longDetails = RulePreviewDetails(text: String(repeating: longArchivePlan + "\n\n", count: 20))
@@ -252,6 +252,15 @@ struct AutomationTests {
         if #available(macOS 26.0, *), !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency { check(nativeCard.usesGlass, "Native macOS glass API") }
         #endif
         var pickerCommitted = false
+        check(FormatPicker.suggestedGroup(["/tmp/One.MKV", "/tmp/Two.mov"]) == 1, "Video suggestions ignore case")
+        check(FormatPicker.suggestedGroup(["One", "Two.wav"]) == nil, "Unknown inputs do not constrain the picker")
+        check(FormatPicker.suggestedGroup(["One.jpg", "Two.wav"]) == nil, "Mixed inputs keep all choices open")
+        let movie = FormatPicker(count: 1, paths: ["One.MKV"], choose: { _ in pickerCommitted = true })
+        check(movie.selection.stringValue.contains("1 file selected") && movie.format.title == "MP4", "Finder begins with a useful category")
+        movie.format.selectItem(withTitle: "MOV"); movie.format.invoke()
+        movie.category.selectItem(at: 0); movie.refreshFormats()
+        movie.category.selectItem(at: 1); movie.refreshFormats()
+        check(movie.format.title == "MOV" && movie.advice.stringValue == FormatCatalog.advice("mov") && !pickerCommitted, "Reviewing categories preserves the selected format without starting work")
         let picker = FormatPicker(count: 3, choose: { _ in pickerCommitted = true }); picker.category.selectItem(at: 5); picker.refreshFormats(); check(picker.format.numberOfItems == 5, "Grouped Finder picker")
         picker.window!.contentView!.layoutSubtreeIfNeeded()
         for button in [picker.cancel, picker.review] {

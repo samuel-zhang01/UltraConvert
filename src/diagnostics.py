@@ -52,14 +52,21 @@ def probe(name, args):
         return {
             "name": name,
             "ok": ok,
+            "status": "ready" if ok else "launch_failed",
             "detail": banner[:180] if ok else "Engine did not start correctly. " + repair_message(),
         }
     except FileNotFoundError:
-        return {"name": name, "ok": False, "detail": "Missing. " + repair_message()}
+        return {
+            "name": name,
+            "ok": False,
+            "status": "missing",
+            "detail": "Missing. " + repair_message(),
+        }
     except OSError, subprocess.TimeoutExpired:
         return {
             "name": name,
             "ok": False,
+            "status": "timeout",
             "detail": "Could not start within 8 seconds. " + repair_message(),
         }
 
@@ -97,6 +104,7 @@ def check_packages():
         return {
             "name": "GDAL and Python packages",
             "ok": ok,
+            "status": "packages_ready" if ok else "packages_failed",
             "detail": result.stdout.decode(errors="replace").strip()[:180]
             if ok
             else "Imports failed. " + repair_message(),
@@ -105,6 +113,7 @@ def check_packages():
         return {
             "name": "GDAL and Python packages",
             "ok": False,
+            "status": "packages_timeout",
             "detail": "Runtime check could not finish.",
         }
 
@@ -129,12 +138,18 @@ def check_workflow(path):
         return {
             "name": path.stem,
             "ok": ok,
+            "status": "workflow_ready" if ok else "workflow_incomplete",
             "detail": "Installed with icon. Check its switch in Finder Settings."
             if ok
             else "Incomplete workflow. Re-run install.py.",
         }
     except OSError, ValueError, KeyError, IndexError, TypeError, plistlib.InvalidFileException:
-        return {"name": path.stem, "ok": False, "detail": "Missing or invalid. Re-run install.py."}
+        return {
+            "name": path.stem,
+            "ok": False,
+            "status": "workflow_missing",
+            "detail": "Missing or invalid. Re-run install.py.",
+        }
 
 
 def check_setup(home=None):
@@ -146,6 +161,7 @@ def check_setup(home=None):
         {
             "name": "Native icon tools",
             "ok": all(Path("/usr/bin", name).is_file() for name in ("sips", "iconutil")),
+            "status": "icon_tools",
             "detail": "macOS sips and iconutil are required for ICNS output.",
         }
     )
