@@ -280,6 +280,9 @@ def style_homebrew(files, env):
                 target = folder / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text)
+                # Homebrew checks the public recipe's Git mode. The enclosing
+                # temporary directory stays private even with a strict umask.
+                target.chmod(0o644)
                 recipes.append(target)
         run(
             ["brew", "ruby", "-e", HOMEBREW_STYLE, folder / "release-style.yml", *recipes],

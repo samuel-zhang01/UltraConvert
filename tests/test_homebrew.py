@@ -412,6 +412,8 @@ class HomebrewTests(unittest.TestCase):
         def fail_style(command, **kwargs):
             stages.append(kwargs["cwd"])
             self.assertEqual(command[5].read_text(), files["Formula/ultraconvert-runtime.rb"])
+            self.assertEqual(command[5].stat().st_mode & 0o777, 0o644)
+            self.assertEqual(kwargs["cwd"].stat().st_mode & 0o077, 0)
             raise subprocess.CalledProcessError(1, ["style failure"])
 
         with patch.object(publish_release, "run", side_effect=fail_style):
