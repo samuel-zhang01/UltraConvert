@@ -6,6 +6,8 @@ import AppKit
 struct InterfaceSmoke {
     static func main() throws {
         _ = NSApplication.shared
+        checkFinderSelection()
+        try checkBatchTransport()
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
         let report = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         let catalog = Dictionary(uniqueKeysWithValues: FormatCatalog.groups.map { ($0.id, $0.formats) })
@@ -21,6 +23,15 @@ struct InterfaceSmoke {
         running.buildInterface()
         running.phase = .converting; running.setBusy(true)
         let beforeClose = running.status.stringValue
+        func escape(_ modifiers: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                windowNumber: running.window.windowNumber, context: nil, characters: "\u{1b}",
+                charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+        }
+        _ = running.window.performKeyEquivalent(with: escape([.control]))
+        precondition(running.cancellationPrompt == nil && running.status.stringValue == beforeClose)
+        precondition(running.window.performKeyEquivalent(with: escape([])))
+        precondition(running.cancellationPrompt != nil)
         precondition(!running.windowShouldClose(running.window))
         let first = running.cancellationPrompt!
         precondition(first.buttons.first?.title == "Keep Converting" && first.window.defaultButtonCell === first.buttons.first?.cell)
@@ -213,7 +224,9 @@ struct InterfaceSmoke {
         precondition(app.presetFormat == nil && !app.busy)
         app.presetFormat = "mp3"
         app.buildSelectors()
-        precondition(app.status.stringValue.contains("does not suit"))
+        precondition(app.status.stringValue.contains("Images") && app.pendingFormats == ["image": "mp3"])
+        precondition(app.selectors["image"]!.title == "Choose…" && app.selectors["image"]!.selectedItem?.representedObject == nil)
+        precondition(app.qualityControls["image"]!.isHidden && !app.canConvert)
 
         // Context presets apply to every selected file. Real video and audio
         // inspection fixtures share MP3; reviewing them still starts no conversion.
@@ -282,13 +295,47 @@ struct InterfaceSmoke {
         let audioForPreset = inspected.first { $0["category"] as? String == "audio" }!
         app.infos = [image, audioForPreset]; app.files = app.infos.compactMap { $0["path"] as? String }
         app.presetFormat = "mp3"; app.buildSelectors()
-        precondition(app.rejectedPreset == "mp3" && app.phase == .attention && !app.start.isEnabled && app.status.stringValue.contains("every selected file"))
+        precondition(app.pendingFormats == ["image": "mp3"] && app.phase == .attention && !app.start.isEnabled && app.status.stringValue.contains("Images"))
         app.convertFiles(); precondition(!app.busy && app.process == nil)
         let blockedHere = NSMenuItem(title: "Convert Here", action: #selector(app.convertHere), keyEquivalent: "")
         precondition(!app.validateMenuItem(blockedHere))
         app.setBusy(true); app.setBusy(false); precondition(!app.start.isEnabled)
         let audioSelector = app.selectors["audio"]!; audioSelector.select(audioSelector.itemArray.first { $0.representedObject as? String == "mp3" }!); app.formatChanged(audioSelector)
-        precondition(app.rejectedPreset == nil && app.phase == .ready && app.start.isEnabled && app.formatExplanations["audio"]?.stringValue.contains("MP3") == true)
+        precondition(app.pendingFormats == ["image": "mp3"] && !app.canConvert && app.selectors["audio"]!.title == "MP3")
+        precondition(app.formatReviewHint.itemTitles.first == "Review formats · 1 to choose")
+        precondition(app.formatReviewHint.itemTitles.contains("Images → Choose…"))
+        let pendingCell = app.tableView(app.fileTable, viewFor: nil, row: 0) as! QueueCell
+        precondition(pendingCell.detail.stringValue.contains("Choose a format"))
+        let imageSelector = app.selectors["image"]!
+        imageSelector.selectItem(withTitle: "WEBP"); app.formatChanged(imageSelector)
+        precondition(app.pendingFormats.isEmpty && app.phase == .ready && app.start.isEnabled)
+        precondition(app.reviewedFormats == ["audio": "mp3", "image": "webp"])
+        precondition(imageSelector.itemArray.allSatisfy { $0.representedObject != nil })
+        precondition(!app.qualityControls["image"]!.isHidden && app.formatReviewHint.itemTitles.contains("Images → WEBP"))
+
+        // Closing the first gap must not silently accept any remaining formats.
+        app.infos = inspected; app.files = inspected.compactMap { $0["path"] as? String }
+        app.presetFormat = "mp3"; app.buildSelectors()
+        precondition(app.pendingFormats.count == 4 && app.reviewedFormats == ["audio": "mp3", "video": "mp3"])
+        let reviewedBatch = app.formatRequests
+        app.buildSelectors(reviewing: reviewedBatch)
+        precondition(app.pendingFormats.count == 4)
+        for (key, target) in [("config", "YAML"), ("document", "RTF"), ("geo", "GPKG"), ("image", "WEBP")] {
+            app.convertCurrentPlan(); app.convertToFolder(); app.convertHere(); app.convertFiles()
+            precondition(app.process == nil && !app.busy && !app.canConvert)
+            let popup = app.selectors[key]!
+            popup.selectItem(withTitle: target); app.formatChanged(popup)
+            precondition(app.reviewedFormats[key] == target.lowercased())
+        }
+        precondition(app.pendingFormats.isEmpty && app.canConvert && app.reviewedFormats.count == 6)
+        let photoPath = image["path"] as! String
+        app.showingPlan = false; app.summary.stringValue = "Old summary"
+        app.updateOutcome(["path": photoPath, "error": "Conversion cancelled"])
+        app.formatChanged(app.selectors["image"]!)
+        let planned = app.tableView(app.fileTable, viewFor: nil, row: app.rowByPath[photoPath]!) as! QueueCell
+        precondition(planned.detail.stringValue.contains("WEBP") && planned.detail.stringValue.contains("Last attempt failed"))
+        precondition(planned.accessibilityHelp() == "Conversion cancelled." && app.summary.stringValue.contains("last attempt"))
+        app.resetOutcomes()
 
         // A fully skipped selection cannot start via the button, Return or menu.
         var jpeg = image
@@ -402,11 +449,11 @@ struct InterfaceSmoke {
         app.flushOutcomeChanges()
         precondition(app.queueReloadCount == reloads + 1 && app.changedRows.isEmpty)
         precondition(app.progress.doubleValue == 1)
-        app.busy = true
+        app.setBusy(true)
         app.cancelConversion()
         app.handleEvents(Data(#"{"event":"file","completed":1,"total":2,"result":{"path":"/tmp/late","success":true,"target":"png"}}"#.utf8) + Data([10]))
         precondition(app.status.stringValue == "Cancelling…" && app.outcomes["/tmp/late"]?.failed == false)
-        app.busy = false
+        app.setBusy(false)
         app.resultURL = URL(fileURLWithPath: "/tmp")
         app.publishedURLs = []
         let resultsItem = NSMenuItem(title: "Show Results", action: #selector(app.showResults), keyEquivalent: "")
@@ -457,18 +504,20 @@ struct InterfaceSmoke {
         recoveryApp.clearedQueue = nil
         recoveryApp.files = saved.files; recoveryApp.draftTargets = saved.targets
         recoveryApp.infos = [image, audio, unsupported]
-        recoveryApp.buildSelectors()
+        recoveryApp.buildSelectors(reviewing: saved.formatRequests)
         recoveryApp.restoreQueueDetails(saved)
         precondition(recoveryApp.clearFilesButton.title == "Clear Queue" && recoveryApp.selectedQueuePaths == [failed])
-        precondition(recoveryApp.rejectedPreset == "mp3" && !recoveryApp.canConvert)
-        precondition(recoveryApp.qualityControls["image"]?.quality == 68)
+        precondition(recoveryApp.pendingFormats == ["image": "mp3"] && !recoveryApp.canConvert)
+        precondition(recoveryApp.qualityControls["image"]?.isHidden == true && recoveryApp.qualityControls["image"]?.slider.doubleValue == 68)
         precondition(recoveryApp.failedPaths == [failed] && recoveryApp.outcomes[failed]?.failed == true)
         precondition(recoveryApp.outputBySource[input] == previousOutput && !recoveryApp.reveal.isHidden && !recoveryApp.reportButton.isHidden)
         precondition(beforeClear.isEqual(preferences.persistentDomain(forName: domain)))
 
         // A replacement at the same path must use fresh diagnostics. A
         // previously reviewed format that disappeared must block conversion.
+        recoveryApp.selectors["image"]!.selectItem(withTitle: "WEBP")
         recoveryApp.formatChanged(recoveryApp.selectors["image"]!)
+        precondition(recoveryApp.qualityControls["image"]?.quality == 68 && !recoveryApp.qualityControls["image"]!.isHidden)
         recoveryApp.clearFiles()
         let reviewed = recoveryApp.clearedQueue!
         recoveryApp.clearedQueue = nil
@@ -478,9 +527,87 @@ struct InterfaceSmoke {
         recoveryApp.infos = [replacement, ["path": failed, "error": "File unavailable"]]
         recoveryApp.buildSelectors()
         recoveryApp.restoreQueueDetails(reviewed)
-        precondition(recoveryApp.rejectedPreset == "webp" && recoveryApp.outputBySource.isEmpty)
+        precondition(recoveryApp.pendingFormats == ["image": "webp"] && recoveryApp.outputBySource.isEmpty)
         precondition(recoveryApp.outcomes[failed] == nil && recoveryApp.failedPaths.isEmpty && !recoveryApp.canConvert)
         precondition(recoveryApp.publishedURLs == [previousOutput] && !recoveryApp.reportButton.isHidden)
         print("Native interface smoke passed: mixed/unsupported batches, compact layout, context actions, service guards, incoming selections, fragmented 1,000-file events, result guards and clear.")
+    }
+}
+
+extension InterfaceSmoke {
+    static func checkFinderSelection() {
+        // No Finder windows or physical files. The checked paths below are synthetic.
+        func file(_ path: String) -> URL {
+            URL(filePath: "/Volumes/Studio/" + path, directoryHint: .inferFromPath)
+        }
+        let same = (0..<1_000).map { file("Album/été \($0).mp3") }
+        var probes = 0
+        let large = FinderSelection.plan(same + same + [file("Album/./été 0.mp3")]) { _ in
+            probes += 1
+            return true
+        }
+        precondition(large.urls == same && probes == same.count && large.feedback() == nil)
+        let folders = (0..<9).map { file("Folder \($0)/clip.mp4") }
+        let late = file("Folder 0/Tone.wav")
+        let mixed = FinderSelection.plan(folders + [late]) { _ in true }
+        precondition(mixed.urls == Array(folders.prefix(8)) + [late])
+        precondition(mixed.omittedFolders && !mixed.hasUnavailableItems)
+        precondition(mixed.feedback()?.contains("8 folders") == true && mixed.feedback()?.contains("queue") == true)
+        precondition(mixed.feedback(reports: true)?.contains("report paths") == true)
+        let originalMissing = FinderSelection.plan(folders) { $0 != folders[0].path }
+        precondition(originalMissing.urls == Array(folders.dropFirst()) && !originalMissing.omittedFolders)
+        precondition(originalMissing.hasUnavailableItems && originalMissing.feedback()?.contains("missing") == true)
+        let none = FinderSelection.plan(folders) { _ in false }
+        precondition(none.urls.isEmpty && !none.omittedFolders && none.feedback()?.contains("unavailable") == true)
+        let invalid = [URL(string: "https://example.invalid/clip")!, URL(string: "file://example.invalid/clip")!,
+                       URL(string: "file:///tmp/clip%00.mp4")!]
+        let rejected = FinderSelection.plan(invalid) { _ in preconditionFailure("Unexpected lookup outside a local file") }
+        precondition(rejected.urls.isEmpty && rejected.hasUnavailableItems)
+        let percent = file("Album/100%00 done.png")
+        let both = FinderSelection.plan(folders + [late, percent]) { $0 != late.path }
+        precondition(both.omittedFolders && both.hasUnavailableItems && both.feedback()?.contains("8 folders") == true)
+        precondition(FinderSelection.plan([percent]) { _ in true }.urls == [percent])
+    }
+}
+
+extension InterfaceSmoke {
+    static func checkBatchTransport() throws {
+        var messages = EngineMessages(limit: 128)
+        var names = [String]()
+        let record = Data("{\"name\":\"100% 🌅 été\"}\n".utf8)
+        for byte in record { messages.read(Data([byte])) { names.append($0["name"] as! String) } }
+        precondition(names == ["100% 🌅 été"] && !messages.overflow)
+        messages.read(Data(repeating: 65, count: 129)) { _ in preconditionFailure() }
+        messages.read(record + record) { names.append($0["name"] as! String) }
+        precondition(names.count == 2 && messages.overflow, "An oversized record cannot inject its suffix or hide the next record")
+        var large = EngineMessages()
+        let part = Data(repeating: 65, count: 8192)
+        large.read(Data("{\"test\":\"".utf8)) { _ in preconditionFailure() }
+        for _ in 0..<1024 { large.read(part) { _ in preconditionFailure() } }
+        var length = 0
+        large.read(Data("\"}\n".utf8)) { length = ($0["test"] as? String)?.utf8.count ?? 0 }
+        precondition(length == 8 * 1024 * 1024 && !large.overflow)
+        let paths = ["/tmp/Été.json", "/tmp/broken.json"]
+        let bad = String(repeating: "⚑", count: 20)
+        let version = [Int64(10), 9, 100, 1_791_296_268_028_034_173]
+        let rows: [[String: Any]] = [
+            ["path": paths[0], "fingerprint": version, "error": NSNull(), "targets": ["yaml"], "category": "config"],
+            ["path": paths[1], "fingerprint": version, "error": bad]]
+        let recordPlan = try BatchReview(files: paths, infos: rows, formats: ["config": "yaml"])
+        defer { recordPlan.remove() }
+        let attrs = try FileManager.default.attributesOfItem(atPath: recordPlan.folder.path)
+        precondition(attrs[.posixPermissions] as? Int == 0o700)
+        let reviewed = try JSONSerialization.jsonObject(with: Data(contentsOf: recordPlan.reviewURL)) as! [[String: Any]]
+        precondition(reviewed[0]["fingerprint"] as? [Int64] == version)
+        precondition(reviewed[1]["fingerprint"] is NSNull && reviewed[1]["error"] as? String == bad)
+        for pathsToCheck in [paths, Array(paths.reversed())] {
+            let target = pathsToCheck == paths ? "xml" : "yaml"
+            do {
+                let invalid = try BatchReview(files: pathsToCheck, infos: rows, formats: ["config": target])
+                invalid.remove(); preconditionFailure("Refuse unreviewed formats and changed paths")
+            } catch BatchReview.ReviewError.invalid {}
+        }
+        recordPlan.remove()
+        precondition(!FileManager.default.fileExists(atPath: recordPlan.folder.path))
     }
 }

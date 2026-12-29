@@ -169,6 +169,7 @@ extension ConverterApp {
             // This is local state only; file paths are never sent in update requests.
             self.preferences.set(Array((self.files + self.pendingFiles).prefix(10_000)), forKey: "updateRestoreFiles")
             self.preferences.set(self.outputURL?.path, forKey: "updateRestoreDestination")
+            self.preferences.set(self.formatRequests, forKey: "updateRestoreFormats")
             self.rememberConversionOptions()
             self.preferences.synchronize()
         }

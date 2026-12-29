@@ -22,6 +22,10 @@ Click **Show Results** to reveal the files in Finder. If you saved a report, cli
 
 The report above uses the two [example files](../examples) with neutral folder names. This separate run used Custom quality for both files. The [README example](../README.md#convert-your-first-file) changes only the audio quality.
 
+For one failed file or unreadable report, click **Show Issue**. For several, click **Next Issue** to move through them. After the last one it returns to the first. Press **⌘F** to search for part of a filename or error. Press **Escape** once to hide search and again to close the report.
+
+![Next Issue highlights a file that changed after review](images/report-issues.png)
+
 Report text stays local. Review paths before copying or sharing it.
 
 ## Enable the Finder actions
@@ -48,6 +52,12 @@ You can also open **UltraConvert** from Spotlight or Applications, drag files in
 Batches accept up to **1,000 files**. Content probing recognises many misleading extensions; ambiguous plain text still needs an extension hint. Select a Shapefile's `.shp` file with its matching `.dbf`, `.shx` and optional `.prj` nearby. Selecting those sidecars together produces one dataset conversion.
 
 For a common format, right-click → **Services → Convert to … with UltraConvert**. PNG, JPEG and WebP appear for images; MP3 and Opus for audio/video; MP4 for movies. macOS filters these shortcuts by the file type known to Finder. They open the app with that format selected and **Beside source files** chosen. Review the batch, then click **Convert**. A preset that does not suit every selected file leaves Convert disabled until you explicitly choose compatible per-category formats. They reuse an idle app window; if a batch is busy, wait or cancel before trying again. The two general Quick Actions open a fresh window with their chosen destination mode.
+
+### When a format doesn’t fit
+
+An MP3 shortcut can apply to a recording but cannot turn a photo into audio. Choose **Review formats**, jump to **Images → Choose…**, then pick WebP. The audio format stays set to MP3. Review every remaining group before converting.
+
+![Reviewing a WAV and a PNG together with MP3 selected for the audio and an explicit image choice required](images/review-formats.png)
 
 If a format shortcut is missing, check **System Settings → Keyboard → Keyboard Shortcuts → Services** and enable the named UltraConvert shortcut. For a misleading extension or a mixed selection that Finder cannot categorise, use the general Quick Actions or Add Files; content inspection still runs in the app.
 
@@ -89,13 +99,23 @@ Below a supported image, audio or video format selector, enable **Custom quality
 
 Supported custom images: JPEG/JPG, WebP, AVIF and HEIC. Supported custom audio: MP3, AAC/M4A, Opus, OGG and WMA. Most video formats use custom quality; GIF and MXF keep their fixed profiles. Lossless and document/data/geospatial targets keep their standard profiles.
 
-Audio estimates use the total known duration and target bitrate. Codec behavior and container overhead affect the actual file size. If duration is unknown, no numeric estimate is shown. For one video with a known duration, **Estimate Size…** encodes up to twelve seconds of temporary samples at the selected quality. It can differ from the full encode, especially when scenes vary. Moving the slider requires a fresh estimate. Estimates do not create an output file. Image outputs and video batches do not have a numeric estimate. Custom media profiles use 48 kHz audio to avoid unsupported bitrate combinations on low-rate voice notes. Channel layout depends on the [output format](#preservation-limits). Some formats mix surround sound down to stereo. Raising quality cannot recover detail already missing from a source.
+| Selection | How the estimate works |
+| --- | --- |
+| Audio | Drag the slider. UltraConvert uses the total known duration and target bitrate. When extracting from video, it prefers the first audio track’s duration if available. If the duration is unknown, the estimate may be unavailable. |
+| One image | Click **Estimate Size…**. The app converts a temporary copy at the current setting, totals any frames exported as separate images and removes the temporary files. |
+| One video | Click **Estimate Size…**. UltraConvert encodes up to 12 seconds of samples. A video with very different scenes can produce a different final size. |
+
+![Estimate for Colour.png converted to WebP using a temporary copy](images/image-estimate.png)
+
+Image and video estimates need one eligible source in the category. Try a single file if the estimate is unavailable. Click **Estimate Again…** after changing quality. A measurement can take time and temporary disk space. **Cancel** stops it without starting a conversion.
+
+Custom media profiles use 48 kHz audio to avoid unsupported bitrate combinations on low-rate voice notes. Channel layout depends on the [output format](#preservation-limits). Some formats mix surround sound down to stereo. Raising quality cannot recover detail already missing from a source.
 
 **Skip files already in target format** skips re-encoding even when custom quality is enabled. Turn it off to recompress an existing MP3/JPEG/etc. Manual conversions continue to keep originals. Folder rules retain their existing encoder defaults; these sliders apply to manual batches.
 
 **Will skip** marks files already in the selected format. The Convert button counts only pending files and stays disabled when every file matches. Change the target or open **Batch options** and turn off **Skip files already in target format**. After a conversion, the report for the last run stays available while the queue previews your next settings.
 
-The quality panel excludes skipped files from estimates. Estimated sizes include the original size and an approximate smaller/larger comparison. **Estimate Again…** refreshes a sampled estimate after changing its settings or selection. Sampling reports its current scene; **Cancel** stops it and removes temporary samples. Source files and existing outputs stay untouched. The percentage comparison is an estimate, not a size guarantee, and short audio clips can be larger than their bitrate estimate because of file overhead.
+The quality panel excludes skipped files from estimates. Estimated sizes include the original size and an approximate smaller/larger comparison. The actual size can differ. Short audio clips can be larger than their bitrate estimate because of file overhead.
 
 ## Folder rules
 
@@ -130,7 +150,9 @@ The watcher uses native filesystem events. It has **no polling timer or conversi
 - **Open results when finished:** reveals converted files for Convert Here, or opens the destination batch folder, after completion.
 - **File-row right-click:** choose a target through **Review Only Selected Files Here as → category → format**, reveal the original, reveal its converted result, copy file names or error details, or remove the selected rows from the queue. Removing rows keeps the files on disk.
 - **Retry Failed:** loads only failed files, recognises them again and lets you review formats/destination before another conversion.
-- **Cancel** stops the current batch. Closing the window or quitting during conversion asks whether to keep converting or cancel. Completed outputs and the partial batch report are retained.
+- **Cancel**, Escape, closing the window or quitting during conversion asks whether to keep converting or cancel. Completed outputs stay on disk. If reporting is enabled, check the partial report when available.
+- **Changed files** need fresh review. The app compares file identity, size and modification time, including known companion files for supported map formats. Use **Retry Failed** to check what changed. Finish saving or syncing files before converting.
+- **Show Results** can select multiple files in up to eight folders at once. For a larger spread, select a smaller group in the queue, right-click and choose **Show Converted File**.
 - **Report:** opens a read-only native window with per-file outcomes, full errors, preservation notes and file locations. **Copy Report** copies that readable text locally; redact paths before sharing it. **Reveal Report…** selects the original JSON report in Finder. Convert Here keeps reports under `~/Library/Application Support/UltraConvert/Reports/` to avoid cluttering your source folders. Destination batches keep `conversion-report.json` in their batch folder.
 - **File → Copy Result Summary:** copies counts for the last completed batch, without source paths.
 - **Help → Check Setup…:** checks installed engine versions, Python/GDAL imports, native icon tools and workflow files locally. It does not inspect your selected files, upload a report or confirm Finder's enable switches. **Copy Setup Report** is optional.

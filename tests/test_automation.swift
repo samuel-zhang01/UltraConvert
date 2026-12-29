@@ -3,6 +3,7 @@ import AppKit
 final class FixtureAutomationEngine: AutomationEngine {
     var fail = false
     var onConvert: (() throws -> Void)?
+    var makeOutput: ((URL) throws -> URL)?
     var count = 0
     func inspect(_ url: URL, cancellation: AutomationCancellation) throws -> RecognizedFile {
         try cancellation.check()
@@ -15,6 +16,7 @@ final class FixtureAutomationEngine: AutomationEngine {
         if fail { throw AutomationIssue("Fixture conversion failure") }
         guard file.targets.contains(format) else { throw AutomationIssue("Incompatible fixture target") }
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        if let makeOutput { return try makeOutput(staging) }
         let output = staging.appendingPathComponent("result." + format)
         try Data(contentsOf: file.url).write(to: output)
         return output
@@ -49,6 +51,151 @@ struct AutomationTests {
         while !until(), Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.025)) }
         check(until(), "Timed out waiting for native watcher at line \(line)")
     }
+    static func testReplacedArrival(root: URL, base: WatchRule) throws {
+        let fm = FileManager.default
+        let inbox = root.appendingPathComponent("Replacement inbox"), outbox = root.appendingPathComponent("Replacement outbox")
+        for folder in [inbox, outbox] { try fm.createDirectory(at: folder, withIntermediateDirectories: false) }
+        let source = inbox.appendingPathComponent("Changed.mp3")
+        try Data("old".utf8).write(to: source)
+        var rule = base
+        rule.inputFolder = inbox.path; rule.destination = outbox.path; rule.settleSeconds = 2
+        let engine = FixtureAutomationEngine()
+        // Replace the candidate between the scheduler's decision and recognition.
+        // The factory executes on the one serialized conversion worker.
+        var replacementTime: TimeInterval?
+        var conversionTime: TimeInterval?
+        engine.onConvert = { conversionTime = ProcessInfo.processInfo.systemUptime }
+        let runtime = try FolderAutomation(support: root.appendingPathComponent("Replacement support")) {
+            if replacementTime == nil {
+                try Data("new".utf8).write(to: source, options: .atomic)
+                replacementTime = ProcessInfo.processInfo.systemUptime
+            }
+            return engine
+        }
+        defer { runtime.stop() }
+        try runtime.save([rule])
+        spin({ runtime.canRunExisting })
+        check(runtime.runExisting() == 1, "A single existing file is accepted before replacement")
+        spin({ runtime.activities.first?.output != nil })
+        guard let replacementTime, let conversionTime else { fail("Replacement fixture did not run") }
+        check(conversionTime - replacementTime >= rule.settleSeconds, "A replacement must wait the entire stable interval before converting")
+        check(engine.count == 1 && runtime.activities.count == 1 && runtime.pendingCount == 0, "A replacement creates exactly one output and no duplicate or failed activity")
+        check(try Data(contentsOf: outbox.appendingPathComponent("Changed-wav.wav")) == Data("new".utf8), "Only replacement bytes are published")
+    }
+    static func testDigestCancellation(root: URL) throws {
+        let source = root.appendingPathComponent("Digest fixture")
+        let contents = Data(repeating: 43, count: 3 * 1024 * 1024)
+        try contents.write(to: source)
+        let token = AutomationCancellation()
+        var checksMade = 0
+        rejects("A cancellation stops a large original check before a final action") {
+            _ = try RulePaths.digest(source) {
+                checksMade += 1
+                if checksMade == 2 { token.cancel() }
+                try token.check()
+            }
+        }
+        check(try checksMade == 2 && Data(contentsOf: source) == contents, "Digest cancellation is checked at chunk boundaries and preserves the original")
+    }
+    static func testArchiveVerification(root: URL, base: WatchRule) throws {
+        let fm = FileManager.default
+        let inbox = root.appendingPathComponent("Archive test inbox"), outbox = root.appendingPathComponent("Archive test output")
+        let archive = root.appendingPathComponent("Archive test copies")
+        for folder in [inbox, outbox, archive] { try fm.createDirectory(at: folder, withIntermediateDirectories: false) }
+        var rule = base
+        rule.inputFolder = inbox.path; rule.destination = outbox.path; rule.archiveFolder = archive.path
+        let source = inbox.appendingPathComponent("Song.mp3")
+        let original = Data("source 123".utf8)
+        try original.write(to: source)
+        let previous = archive.appendingPathComponent(source.lastPathComponent)
+        try Data("earlier".utf8).write(to: previous)
+        for corrupt in [Data("short".utf8), Data("source 321".utf8)] {
+            let pipeline = AutomationPipeline(engine: FixtureAutomationEngine(), scratch: root.appendingPathComponent("Scratch"), copyArchive: { _, copy in
+                try corrupt.write(to: copy)
+            })
+            let result = try pipeline.run(source, rule: rule, roots: [inbox.path], cancellation: AutomationCancellation())
+            check(result.output != nil && result.message.contains("archive copy could not be verified") && result.message.contains("restored"), "A truncated or same-size corrupt archive leaves the converted output and explains recovery")
+            check(try Data(contentsOf: source) == original && fm.contentsOfDirectory(atPath: inbox.path) == [source.lastPathComponent], "An unverified archive copy restores the original to its exact location")
+            check(try fm.contentsOfDirectory(atPath: archive.path) == [previous.lastPathComponent] && Data(contentsOf: previous) == Data("earlier".utf8), "Failed archive verification leaves no partial copy and protects existing names")
+        }
+        let token = AutomationCancellation()
+        let cancelled = AutomationPipeline(engine: FixtureAutomationEngine(), scratch: root.appendingPathComponent("Scratch"), copyArchive: { held, copy in
+            try fm.copyItem(at: held, to: copy)
+            token.cancel()
+        })
+        let cancelledResult = try cancelled.run(source, rule: rule, roots: [inbox.path], cancellation: token)
+        check(try cancelledResult.message.contains("restored") && Data(contentsOf: source) == original && fm.contentsOfDirectory(atPath: archive.path) == [previous.lastPathComponent], "A cancellation during archive copying restores the original and clears the unpublished copy")
+        let normal = AutomationPipeline(engine: FixtureAutomationEngine(), scratch: root.appendingPathComponent("Scratch"))
+        let result = try normal.run(source, rule: rule, roots: [inbox.path], cancellation: AutomationCancellation())
+        check(try result.message.contains("original archived") && !fm.fileExists(atPath: source.path) && Data(contentsOf: archive.appendingPathComponent("Song (1).mp3")) == original && Data(contentsOf: previous) == Data("earlier".utf8), "Only a verified numbered archive copy allows removal, without overwriting an existing file")
+    }
+    static func testOutputVerification(root: URL, base: WatchRule) throws {
+        let fm = FileManager.default
+        let inbox = root.appendingPathComponent("Result checks inbox"), outbox = root.appendingPathComponent("Result checks output")
+        let archive = root.appendingPathComponent("Result checks archive")
+        for folder in [inbox, outbox, archive] { try fm.createDirectory(at: folder, withIntermediateDirectories: false) }
+        let engine = FixtureAutomationEngine(), scratch = root.appendingPathComponent("Result checks staging")
+        var rule = base
+        rule.inputFolder = inbox.path; rule.destination = outbox.path; rule.archiveFolder = archive.path
+        rule.originalPolicy = .trash
+        let source = inbox.appendingPathComponent("Track.mp3"), original = Data("test source".utf8)
+        try original.write(to: source)
+        var trashed = false
+        let pipeline = AutomationPipeline(engine: engine, scratch: scratch, trash: { _ in trashed = true })
+        for invalid in ["missing", "empty file", "empty folder", "wrong extension", "companions only", "linked file", "linked folder", "hard link", "outside"] {
+            engine.makeOutput = { stage in
+                let primary = stage.appendingPathComponent("Track.wav")
+                let notes = stage.appendingPathComponent("notes.txt")
+                switch invalid {
+                case "missing": return primary
+                case "empty file": try Data().write(to: primary); return primary
+                case "empty folder": return stage
+                case "outside": return source
+                case "wrong extension": try original.write(to: notes); return notes
+                case "companions only": try original.write(to: notes)
+                case "linked file": try original.write(to: primary); try fm.createSymbolicLink(at: notes, withDestinationURL: source)
+                case "linked folder": try original.write(to: primary); try fm.createSymbolicLink(at: notes, withDestinationURL: inbox)
+                case "hard link": try original.write(to: primary); try fm.linkItem(at: primary, to: notes)
+                default: fail("Unknown invalid output fixture")
+                }
+                return stage
+            }
+            rejects("Reject \(invalid) before publication and Trash") {
+                _ = try pipeline.run(source, rule: rule, roots: [inbox.path], cancellation: AutomationCancellation())
+            }
+            check(try !trashed && Data(contentsOf: source) == original && fm.contentsOfDirectory(atPath: outbox.path).isEmpty, "A \(invalid) result cannot move the source or appear in the destination")
+        }
+        engine.makeOutput = { stage in
+            let media = stage.appendingPathComponent("media")
+            try fm.createDirectory(at: media, withIntermediateDirectories: false)
+            try original.write(to: stage.appendingPathComponent("Track.wav"))
+            try Data("sidecar".utf8).write(to: media.appendingPathComponent("notes.txt"))
+            return stage
+        }
+        rule.originalPolicy = .keep
+        let saved = try pipeline.run(source, rule: rule, roots: [inbox.path], cancellation: AutomationCancellation())
+        guard let bundle = saved.output else { fail("A valid companion bundle was rejected") }
+        check(try Data(contentsOf: bundle.appendingPathComponent("Track.wav")) == original && Data(contentsOf: bundle.appendingPathComponent("media/notes.txt")) == Data("sidecar".utf8), "A valid companion bundle keeps its relative resource paths")
+        try fm.removeItem(at: bundle)
+        rule.originalPolicy = .archive
+        for change in ["missing", "truncated", "same-size replacement", "lost companion"] {
+            let duringCopy = AutomationPipeline(engine: engine, scratch: scratch, copyArchive: { held, copy in
+                try fm.copyItem(at: held, to: copy)
+                let media = bundle.appendingPathComponent("media/notes.txt")
+                switch change {
+                case "missing": try fm.removeItem(at: bundle)
+                case "truncated": try Data().write(to: bundle.appendingPathComponent("Track.wav"))
+                case "same-size replacement": try Data("changed".utf8).write(to: media, options: .atomic)
+                case "lost companion": try fm.removeItem(at: media)
+                default: fail("Unknown changed output fixture")
+                }
+            })
+            let result = try duringCopy.run(source, rule: rule, roots: [inbox.path], cancellation: AutomationCancellation())
+            check(result.output == nil && result.message.contains("output changed") && result.message.contains("restored"), "A \(change) output must not report success or point at a stale result")
+            check(try Data(contentsOf: source) == original && fm.contentsOfDirectory(atPath: archive.path).isEmpty, "A \(change) output during archive copying restores the original without publishing an archive")
+            if fm.fileExists(atPath: bundle.path) { try fm.removeItem(at: bundle) }
+        }
+    }
     static func main() throws {
         _ = NSApplication.shared
         let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent("UltraConvert automation \(UUID())")
@@ -58,6 +205,8 @@ struct AutomationTests {
         var rule = WatchRule(); rule.name = "Audio flow"; rule.inputFolder = inbox.path; rule.destination = outbox.path; rule.settleSeconds = 2; rule.conditions = [.init(field: .category, value: "audio")]; rule.steps = [.init(kind: .convert, value: "wav"), .init(kind: .rename, value: "{name}-{format}")]
         let roots = [inbox.path]
         try rule.validate(roots: roots)
+        var volume = stat(); volume.st_dev = -1
+        check(FileStamp.from(volume).device == UInt64(UInt32.max), "Signed volume identifiers preserve their bit patterns without trapping")
         check(FormatCatalog.all.count == 62, "Full requested format catalog")
         for group in FormatCatalog.groups { for format in group.formats {
             let file = RecognizedFile(url: inbox.appendingPathComponent("Sample." + format), format: format, category: group.id, targets: group.formats)
@@ -116,6 +265,8 @@ struct AutomationTests {
         let token = AutomationCancellation(); engine.onConvert = { token.cancel() }; rejects("Cancellation", { _ = try pipeline.run(source, rule: rule, roots: roots, cancellation: token) }); check(fm.fileExists(atPath: source.path), "Cancelled original kept"); engine.onConvert = nil
         engine.onConvert = { try Data("CHANGED".utf8).write(to: source) }; rejects("Changed source", { _ = try pipeline.run(source, rule: rule, roots: roots, cancellation: AutomationCancellation()) }); check(try Data(contentsOf: source) == Data("CHANGED".utf8), "Changed source kept"); engine.onConvert = nil
         var archived = rule; archived.originalPolicy = .archive; archived.archiveFolder = archive.path; archived.acknowledgedRemoval = true
+        try testArchiveVerification(root: root, base: archived)
+        try testOutputVerification(root: root, base: archived)
         _ = try pipeline.run(source, rule: archived, roots: roots, cancellation: AutomationCancellation())
         check(!fm.fileExists(atPath: source.path) && fm.fileExists(atPath: archive.appendingPathComponent(source.lastPathComponent).path), "Archive after success")
         try Data("TRASH FIXTURE".utf8).write(to: source)
@@ -197,6 +348,14 @@ struct AutomationTests {
         try fm.createSymbolicLink(at: bulk.appendingPathComponent("Outside"), withDestinationURL: outbox)
         bulkRule.recursive = true; check(WatchScan.run([bulkRule]).files.count == 1001, "Recursive scan excludes symlink trees")
         check(WatchScan.run([bulkRule], excluding: [nested]).files.count == 1000, "Internal staging storage excluded")
+        var direct = bulkRule; direct.recursive = false; direct.settleSeconds = 99
+        var overlapping = bulkRule; overlapping.inputFolder = nested.path; overlapping.settleSeconds = 19
+        let mixed = WatchScan.run([bulkRule, direct, overlapping], excluding: [archive])
+        guard let topFile = mixed.files.keys.first(where: { $0.hasSuffix("/file-1.mp3") }),
+              let nestedFile = mixed.files.keys.first(where: { $0.hasSuffix("/inside.mp3") }) else { fail("Mixed inbox fixtures were not scanned") }
+        check(mixed.issue == nil && mixed.files.count == 1001 && mixed.delays.count == 1001, "Shared and overlapping roots count each eligible item once")
+        check(mixed.delays[topFile] == 99 && mixed.delays[nestedFile] == 19, "The longest applicable wait wins, excluding non-recursive rules from nested files")
+        check(WatchScan.run([overlapping], excluding: [bulk]).files.isEmpty, "Exclusion of a parent storage directory still hides a nested root")
         let batchStamp = try FileStamp.read(source)
         let batchFiles = Dictionary(uniqueKeysWithValues: (0..<1002).map { (String(format: "file-%04d.mp3", $0), batchStamp) })
         let completedBatch = batchFiles.filter { $0.key < "file-1000.mp3" }
@@ -219,7 +378,19 @@ struct AutomationTests {
         check(batchRuntime.pendingCount == 1000 && batchRuntime.status.contains("Run Existing Files after the queue drains"), "Queue overflow remains visible after routine status refreshes instead of silently dropping its warning")
         try fm.removeItem(at: overflowArrival); spin({ !batchRuntime.status.contains("Skipped while full:") })
         check(batchRuntime.pendingCount == 1000, "Removing the skipped arrival clears its warning without disturbing already waiting work")
+        let incoming = root.appendingPathComponent("New arrival.mp3")
+        try Data("added".utf8).write(to: incoming)
+        try fm.removeItem(at: bulk.appendingPathComponent("Z-arrival-0.mp3"))
+        try fm.moveItem(at: incoming, to: bulk.appendingPathComponent("Z-arrival-2.mp3"))
+        var observedScan = false
+        batchRuntime.onChange = { if !batchRuntime.canRunExisting { observedScan = true } }
+        batchRuntime.requestScan()
+        spin({ observedScan && batchRuntime.canRunExisting })
+        batchRuntime.onChange = nil
+        check(batchRuntime.pendingCount == 1000 && !batchRuntime.status.contains("Skipped while full:"), "An arrival can use a waiting slot freed in the very same scan")
         batchRuntime.stop()
+        try testDigestCancellation(root: root)
+        try testReplacedArrival(root: root, base: rule)
         let rulesWindow = FolderRulesWindow(runtime: runtime)
         rulesWindow.message.stringValue = String(repeating: "A detailed diagnostic must keep the controls reachable. ", count: 100)
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {

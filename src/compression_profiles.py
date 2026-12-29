@@ -6,6 +6,7 @@ quality or target-bitrate controls; a result is never promised a fixed size.
 """
 
 import math
+import re
 
 IMAGE_TARGETS = frozenset({"jpg", "jpeg", "webp", "avif", "heic"})
 AUDIO_KBPS = {
@@ -77,7 +78,7 @@ def audio_options(target, quality):
         target, "aac"
     )
     # A fixed supported rate avoids silent bitrate caps on 8/16 kHz voice notes.
-    # Channel count is preserved; resampling cannot restore missing detail.
+    # Output channel layout depends on the target format.
     options = ["-c:a", codec, "-b:a", f"{bitrate}k", "-ar", "48000"]
     if target == "aac":
         options += ["-f", "adts"]
@@ -165,24 +166,54 @@ def note(category, target, quality):
     return f"Custom quality {quality}/100 uses the codec's quality controls. Output size depends on the content; 100 does not restore source detail or guarantee lossless output."
 
 
+def _seconds(raw):
+    if type(raw) not in (str, int, float):
+        return None
+    try:
+        value = float(raw)
+    except ValueError, TypeError, OverflowError:
+        return None
+    return value if math.isfinite(value) and 0 < value <= 1e12 else None
+
+
+def primary_audio_seconds(media):
+    """Length of the mapped 0:a:0 track, which may end before the movie does."""
+    stream = next((s for s in media.get("streams", []) if s.get("codec_type") == "audio"), None)
+    if not stream:
+        return None
+    container = media.get("format", {})
+    seconds = _seconds(stream.get("duration"))
+    if seconds is None and container.get("format_name", "").split(",")[0] in ("matroska", "webm"):
+        # FFmpeg's Matroska muxer stores the ending timestamp in DURATION.
+        # An offset before the first packet isn't part of extracted audio.
+        end = stream.get("tags", {}).get("DURATION")
+        if not isinstance(end, str) or not re.fullmatch(
+            r"[0-9]{1,9}:[0-5][0-9]:[0-5][0-9](?:\.[0-9]{1,9})?", end
+        ):
+            return None
+        hours, minutes, seconds_text = end.split(":")
+        timestamp = int(hours) * 3600 + int(minutes) * 60 + float(seconds_text)
+        start = stream.get("start_time", 0)
+        if type(start) not in (str, int, float):
+            return None
+        try:
+            seconds = _seconds(timestamp - float(start))
+        except ValueError, TypeError, OverflowError:
+            return None
+    movie = _seconds(container.get("duration"))
+    if seconds and movie and seconds > movie + 0.5:
+        return None
+    return seconds
+
+
 def media_metadata(media):
     """Use the existing guarded FFprobe result; never launch a second probe."""
     result = {}
     streams = media.get("streams", [])
-    durations = [
-        media.get("format", {}).get("duration"),
-        *(stream.get("duration") for stream in streams),
-    ]
-    for raw in durations:
-        if type(raw) not in (str, int, float):
-            continue
-        try:
-            duration = float(raw)
-            if math.isfinite(duration) and 0 < duration <= 1e12:
-                result["duration"] = duration
-                break
-        except ValueError, TypeError, OverflowError:
-            continue
+    for item in (media.get("format", {}), *streams):
+        if duration := _seconds(item.get("duration")):
+            result["duration"] = duration
+            break
     for stream in streams:
         if stream.get("codec_type") == "video" and not stream.get("disposition", {}).get(
             "attached_pic"

@@ -212,7 +212,7 @@ final class GettingStarted: NSWindowController {
                  L("Save beside the originals or click Choose Folder. Check the destination, then click Convert. Show Results reveals the new files in Finder."))
             disclosure.title = L("Quality, skipped files and recovery")
             card("slider.horizontal.3", L("Adjust file size"),
-                 L("Use Custom quality when available. Audio estimates update as you drag. For one video, click Estimate Size to sample it. Higher quality cannot restore lost detail."), in: details)
+                 L("Turn on Custom quality. Audio estimates update as you drag. For one image or video, click Estimate Size. Higher quality cannot restore lost detail."), in: details)
             card("arrow.triangle.2.circlepath", L("If Convert is unavailable"),
                  L("Check the format for each category. If all files already match, choose a different format or turn off Skip files already in target format in Batch options."), in: details)
             card("doc.text.magnifyingglass", L("Review a partial batch"),

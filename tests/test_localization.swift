@@ -104,6 +104,31 @@ import AppKit
                 }
             }
         }
+        let photo: [String: Any] = ["path": "/été/100% 📷.png", "category": "image", "format": "png",
+                                     "targets": ["webp", "png"], "size_bytes": 1_000_000, "error": NSNull()]
+        app.infos.append(photo)
+        app.presetFormat = "mp3"; app.buildSelectors()
+        precondition(app.pendingFormats == ["image": "mp3"] && !app.canConvert)
+        precondition(app.formatReviewHint.itemTitles.contains(french ? "Images → Choisir…" : "Images → Choose…"))
+        precondition(app.status.stringValue.contains("Images"))
+        let choice = app.selectors["image"]!
+        choice.selectItem(withTitle: "WEBP"); app.formatChanged(choice)
+        let quality = app.qualityControls["image"]!
+        quality.custom.state = .on; quality.refresh()
+        let message = quality.estimateKey!.estimateText(["estimated_bytes": 200_000, "output_count": 2])!
+        precondition(message.contains("2 images") && message.contains(french ? "Aucun fichier" : "No files"))
+        precondition(quality.sampleButton.title == (french ? "Estimer la taille…" : "Estimate Size…"))
+        precondition(ResultMessages.localized("Image size estimate timed out.").contains(french ? "trop de temps" : "too long"))
+        quality.sampleResult = (quality.estimateKey!, message); quality.refresh()
+        for size in [NSSize(width: 760, height: 570), NSSize(width: 880, height: 750)] {
+            app.window.setContentSize(size); quality.revealEstimate()
+            let canvas = app.formatsScroll.documentView!
+            let estimate = quality.estimate.convert(quality.estimate.bounds, to: canvas)
+            let viewport = app.formatsScroll.documentVisibleRect.insetBy(dx: -2, dy: -2)
+            precondition(viewport.contains(estimate), "Estimate must fit in the visible scroll area")
+            precondition(quality.sampleButton.frame.width + 1 >= quality.sampleButton.intrinsicContentSize.width)
+            precondition(quality.estimate.stringValue == message)
+        }
         let event = #"{"event":"file","completed":1,"total":2,"result":{"name":"01-%@-été.wav"}}"#
         app.handleEvents(Data((event + "\n").utf8))
         precondition(app.status.stringValue == (french ? "Fichiers traités : 1 sur 2 · 01-%@-été.wav" : "1 of 2 processed · 01-%@-été.wav"))
@@ -126,6 +151,18 @@ import AppKit
             let bytes = try JSONSerialization.data(withJSONObject: ["date": date, "results": results] as [String: Any])
             try bytes.write(to: url)
             let report = ConversionReportDocument.load([url])
+            if date == "unknown date" {
+                let panel = ConversionReportWindow(reports: [], document: report)
+                panel.window!.setContentSize(NSSize(width: 600, height: 400))
+                panel.nextIssue.invoke()
+                panel.window!.contentView!.layoutSubtreeIfNeeded()
+                precondition(panel.nextIssue.title == (french ? "Problème suivant" : "Next Issue"))
+                precondition(panel.summary.stringValue.contains(french ? "Problème 1 sur 2" : "Issue 1 of 2"))
+                for button in [panel.find, panel.nextIssue, panel.reveal, panel.copy, panel.done] {
+                    precondition(button.alignmentRect(forFrame: button.frame).width + 1 >= button.intrinsicContentSize.width, "Truncated report button: " + button.title)
+                }
+                panel.close()
+            }
             let unchanged = try Data(contentsOf: url)
             precondition(unchanged == bytes && report.converted == 2 && report.skipped == 1 && report.failed == 2)
             let text = report.text

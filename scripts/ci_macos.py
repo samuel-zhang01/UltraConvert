@@ -98,6 +98,9 @@ def main():
         fixture_support = fixture_home / "Library/Application Support/UltraConvert"
         fixture_support.mkdir(parents=True)
         (fixture_support / ".venv").symlink_to(Path(sys.prefix), target_is_directory=True)
+        (fixture_support / "src").symlink_to(
+            app / "Contents/Resources/Source", target_is_directory=True
+        )
         cli_environment = {
             **os.environ,
             "HOME": str(fixture_home),
@@ -125,6 +128,7 @@ def main():
         sources = sorted((ROOT / "src").glob("*.swift"))
         for name in (
             "interface",
+            "roundtrip",
             "guidance",
             "backend",
             "automation",
@@ -153,7 +157,10 @@ def main():
                 ]
             )
             arguments = [report] if name == "interface" else [actions] if name == "backend" else []
-            run([binary, *arguments])
+            if name == "roundtrip":
+                run([binary, fixture_support], env=cli_environment)
+            else:
+                run([binary, *arguments])
         for name in (
             "security",
             "batch",

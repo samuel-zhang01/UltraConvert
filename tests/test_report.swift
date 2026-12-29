@@ -28,6 +28,24 @@ import Darwin
         }
         let another = try write("another.json", ["results": [["path": "/Other/Recording.wav", "success": true, "target": "mp3"]]])
         let combined = ConversionReportDocument.load([mixed, another])
+        expect(document.issueRanges.count == 1 && (document.text as NSString).substring(with: document.issueRanges[0]) == "3. Broken.mov — Failed", "One range for the failed row, excluding headings, notes and errors")
+        let multilingual = try write("fr.json", ["results": [
+            ["path": "/tmp/🌄.wav", "success": true, "notes": ["Failed", "Error"]],
+            ["path": "/tmp/繁體字-🌅.wav", "success": false, "error": "Failure"]]])
+        let grouped = ConversionReportDocument.load([multilingual, folder.appendingPathComponent("missing"), mixed])
+        let issues = ConversionReportWindow(reports: [], document: grouped)
+        expect(grouped.issueRanges.count == 3 && !issues.nextIssue.isHidden, "Issue navigation includes missing reports and genuine failures")
+        for index in [0, 1, 2, 0] {
+            issues.nextIssue.invoke()
+            expect(issues.text.selectedRange() == grouped.issueRanges[index], "Navigation follows file order and wraps")
+            expect(issues.summary.stringValue.hasSuffix("Issue \(index + 1) of 3"), "Issue position stays visible")
+        }
+        expect((issues.text.string as NSString).substring(with: issues.text.selectedRange()) == "2. 繁體字-🌅.wav — Failed", "Use native Unicode text offsets")
+        expect(issues.text.string == grouped.text, "Jumping leaves full report available to copy")
+        issues.close()
+        let clean = ConversionReportWindow(reports: [], document: ConversionReportDocument.load([another]))
+        expect(clean.nextIssue.isHidden && clean.find.isEnabled, "Successful reports are searchable without spurious recovery actions")
+        clean.close()
         expect(combined.converted == 2 && combined.skipped == 1 && combined.failed == 1 && combined.reportsRead == 2, "Split source-folder reports combine without inflating counts")
         let missing = ConversionReportDocument.load([folder.appendingPathComponent("missing.json")])
         expect(missing.reportsRead == 0 && missing.problems == 1 && missing.availableReports.isEmpty && missing.text.contains("moved, removed") && missing.text.contains("have not been changed"), "Missing reports explain recovery without claiming conversions failed")
@@ -71,14 +89,18 @@ import Darwin
             window.window!.appearance = NSAppearance(named: appearance)
             for size in [NSSize(width: 600, height: 400), NSSize(width: 740, height: 560)] {
                 window.window!.setContentSize(size); window.window!.contentView!.layoutSubtreeIfNeeded()
-                for button in [window.reveal, window.copy, window.done] {
+                for button in [window.reveal, window.copy, window.done, window.find, window.nextIssue] {
                     let frame = button.convert(button.bounds, to: window.window!.contentView!)
                     expect(frame.minX >= 0 && frame.maxX <= size.width && frame.minY >= 0 && frame.maxY <= size.height && button.bounds.width >= button.intrinsicContentSize.width, "Report actions remain visible and untruncated at compact light/dark sizes")
                 }
             }
         }
         window.window!.makeKeyAndOrderFront(nil)
+        let commandF = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0, windowNumber: window.window!.windowNumber, context: nil, characters: "f", charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3)!
+        expect(window.window!.performKeyEquivalent(with: commandF) && window.text.enclosingScrollView?.isFindBarVisible == true, "Command-F opens native in-report search")
+        window.nextIssue.performClick(nil)
         let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.window!.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+        expect(window.window!.performKeyEquivalent(with: escape) && window.text.enclosingScrollView?.isFindBarVisible == false && window.window!.isVisible, "Escape dismisses search first, even after Next Issue")
         expect(window.window!.performKeyEquivalent(with: escape) && !window.window!.isVisible, "Escape closes the report without changing file state")
         let unavailableWindow = ConversionReportWindow(reports: [], document: missing)
         expect(!unavailableWindow.reveal.isEnabled && unavailableWindow.copy.isEnabled, "Missing-report state keeps useful readable feedback without offering a broken Finder action")

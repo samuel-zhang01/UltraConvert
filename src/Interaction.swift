@@ -232,15 +232,20 @@ extension ConverterApp: NSMenuDelegate {
     }
 
     @objc func revealSources() {
-        let urls = selectedQueuePaths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
-        if urls.isEmpty { status.stringValue = L("The selected originals were moved or removed.") }
-        else { NSWorkspace.shared.activateFileViewerSelecting(Array(urls.prefix(8))) }
+        revealInFinder(selectedQueuePaths.map { URL(filePath: $0, directoryHint: .inferFromPath) })
     }
 
     @objc func revealSelectedOutputs() {
-        let urls = selectedQueuePaths.compactMap { outputBySource[$0] }.filter { FileManager.default.fileExists(atPath: $0.path) }
-        if urls.isEmpty { status.stringValue = L("The selected output was moved or removed.") }
-        else { NSWorkspace.shared.activateFileViewerSelecting(Array(urls.prefix(8))) }
+        revealInFinder(selectedQueuePaths.compactMap { outputBySource[$0] })
+    }
+
+    func revealInFinder(_ urls: [URL]) {
+        let previous = status.stringValue, queue = files
+        FinderSelection.reveal(urls) { [weak self] message in
+            // A slow volume must not overwrite a more recent batch update.
+            guard let self, self.status.stringValue == previous, self.files == queue else { return }
+            self.status.stringValue = message
+        }
     }
 
     func copyQueueText(_ text: String) {

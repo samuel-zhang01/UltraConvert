@@ -10,6 +10,13 @@ Homebrew GDAL bindings available. Run its Python with `scripts/ci_macos.py`
 from a clean checkout. The same suite runs the native, conversion, and
 recovery checks.
 
+The native round-trip test runs the hidden Mac interface against a temporary
+copy of the packaged conversion engine, using a disposable home. It checks
+deferred relaunch state, incoming Finder requests, a changed file in a batch,
+retry, cancellation, a measured image export, and queue recovery after a
+projection or attributes file changes. The relaunch callback is simulated.
+This test never downloads an app update.
+
 The native localization test loads packaged English and French resources,
 checks Canadian French and English fallback, and exercises the converter at
 two window sizes. It uses a separate test app and disposable preferences.

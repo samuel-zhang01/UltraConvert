@@ -87,6 +87,17 @@ import AppKit
         video.target = "mp3"; video.refresh()
         expect(video.slider.accessibilityLabel() == "MP3 quality in Video")
         expect(video.slider.accessibilityHelp()?.contains("bitrate") == true)
+        video.custom.state = .on
+        video.slider.doubleValue = 100
+        video.infos = [["duration": 15.0, "audio_duration": 2.0]]; video.refresh()
+        let extracted = video.estimate.stringValue
+        expect(extracted.contains("80 KB"))
+        video.infos[0]["duration"] = 300.0; video.refresh()
+        expect(video.estimate.stringValue == extracted)
+        video.infos.append(["duration": 20.0, "audio_duration": NSNull()]); video.refresh()
+        expect(video.estimate.stringValue.contains("known duration"))
+        video.infos = [["duration": 60.0]]; video.refresh()
+        expect(video.estimate.stringValue.contains("known duration"))
         video.target = "mp4"; video.refresh()
         expect(video.slider.accessibilityLabel() == "MP4 quality in Video")
         var estimateRequests = 0
@@ -95,6 +106,9 @@ import AppKit
         expect(!video.sampleButton.isHidden && video.estimate.stringValue.contains("Estimate Size"))
         video.requestEstimate()
         expect(estimateRequests == 1)
+        let videoKey = video.estimateKey!
+        expect(videoKey.estimateText(["estimated_bytes": 500, "sample_seconds": 1.5])?.contains("Sampled 1.5") == true)
+        expect(videoKey.estimateText(["estimated_bytes": 500, "sample_seconds": true]) == nil)
         video.sampleResult = (video.estimateKey!, "Estimated MP4 size")
         video.refresh()
         expect(video.estimate.stringValue == "Estimated MP4 size")
@@ -116,6 +130,38 @@ import AppKit
         expect(CompressionQuality.sourceComparison(bytes: 1_000_001, infos: comparisonInfos).contains("same size"))
         expect(CompressionQuality.sourceComparison(bytes: .nan, infos: comparisonInfos).isEmpty)
         expect(CompressionQuality.sourceComparison(bytes: 5, infos: [[:]]).isEmpty)
+        expect(!CompressionQuality.sourceComparison(bytes: 5, infos: comparisonInfos).contains("100% smaller"))
+        let photo: [String: Any] = ["path": "/tmp/100% été.tiff", "format": "tiff", "size_bytes": 1000,
+            "fingerprint": [Int64(1), 2, 1000, 1_791_296_268_028_034_173]]
+        let image = CompressionControl(category: "image", target: "webp", infos: [photo], preferences: isolated)
+        var imageRequests = 0
+        image.estimateAction = { _ in imageRequests += 1 }
+        image.custom.state = .on; image.slider.doubleValue = 80; image.refresh()
+        expect(!image.sampleButton.isHidden && image.estimate.stringValue.contains("temporary copy"))
+        expect(image.sampleButton.accessibilityLabel()?.contains("WEBP") == true)
+        image.requestEstimate()
+        let key = image.estimateKey!
+        expect(key.arguments == ["--estimate-image-size", "--progress", "--to", "webp", "--quality", "80",
+                                 "--source-fingerprint=1:2:1000:1791296268028034173", "--", "/tmp/100% été.tiff"])
+        let multi = key.estimateText(["estimated_bytes": 500, "output_count": 2])!
+        expect(multi.contains("50% smaller") && multi.contains("2 images"))
+        expect(key.estimateText(["estimated_bytes": 500, "output_count": 1])?.contains("No file saved") == true)
+        for invalid in [0, -1, true, "5", NSNull(), Double.infinity] as [Any] {
+            expect(key.estimateText(["estimated_bytes": invalid, "output_count": 1]) == nil)
+            expect(key.estimateText(["estimated_bytes": 500, "output_count": invalid]) == nil)
+        }
+        image.sampleResult = (key, multi); image.refresh()
+        expect(image.estimate.stringValue == multi && imageRequests == 1)
+        image.infos[0]["fingerprint"] = [1, 2, 1000, 3]; image.refresh()
+        expect(image.estimate.stringValue.contains("changed"))
+        image.infos.append(["format": "webp"]); image.refresh(); image.requestEstimate()
+        expect(image.sampleButton.isHidden && imageRequests == 1 && image.estimate.stringValue.contains("one image"))
+        image.skipsMatchingFiles = true; image.refresh(); image.requestEstimate()
+        expect(!image.sampleButton.isHidden && imageRequests == 2)
+        image.setEnabled(false); image.requestEstimate()
+        expect(imageRequests == 2)
+        image.setEnabled(true); image.target = "png"; image.refresh(); image.requestEstimate()
+        expect(image.sampleButton.isHidden && imageRequests == 2)
         let mixedAudio = CompressionControl(category: "audio", target: "mp3", infos: [
             ["format": "mp3", "duration": 600.0, "size_bytes": 10_000_000],
             ["format": "wav", "duration": 60.0, "size_bytes": 5_000_000]

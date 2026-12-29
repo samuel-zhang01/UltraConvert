@@ -116,7 +116,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         contents.spacing = 8
         let title = uiLabel(L("1. Add files"), size: 15, weight: .semibold)
         queueCount.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        queueCount.textColor = .secondaryLabelColor
+        queueCount.textColor = .labelColor
         styleButton(choose, symbol: "plus", action: #selector(pickFiles))
         choose.toolTip = L("Add files to the queue (⌘O)")
         let heading = NSStackView(views: [title, queueCount, NSView(), choose])
@@ -237,15 +237,40 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         return card
     }
 
+    /// Review state mirrors the actual menu selection. An unavailable target
+    /// is never replaced with a selectable default until the user chooses one.
+    var formatRequests: [String: String] {
+        reviewedFormats.merging(pendingFormats) { _, missing in missing }
+    }
+
+    func requireFormatChoice(_ key: String, unavailable format: String) {
+        guard let popup = selectors[key], pendingFormats[key] == nil else { return }
+        pendingFormats[key] = format
+        let placeholder = NSMenuItem(title: L("Choose…"), action: nil, keyEquivalent: "")
+        placeholder.isHidden = true
+        popup.menu?.insertItem(placeholder, at: 0)
+        popup.select(placeholder)
+        let message = L("%@ isn’t available for this group. Choose another format.", format.uppercased())
+        popup.setAccessibilityHelp(message)
+        formatExplanations[key]?.stringValue = message
+        qualityControls[key]?.isHidden = true
+    }
+
     // A short menu also exposes the choices below the fold with overlay scrollbars.
     func updateFormatNavigation() {
         formatReviewHint.removeAllItems()
         guard selectors.count > 1 else { return }
-        formatReviewHint.addItem(withTitle: L("Review formats · %ld categories", selectors.count))
+        let title = pendingFormats.isEmpty ? L("Review formats · %ld categories", selectors.count)
+            : L("Review formats · %ld to choose", pendingFormats.count)
+        formatReviewHint.addItem(withTitle: title)
+        formatReviewHint.setAccessibilityLabel(pendingFormats.isEmpty ? L("Jump to a category to review its output format") : title)
         for key in Self.categoryOrder {
             guard let popup = selectors[key], let group = FormatCatalog.groups.first(where: { $0.id == key }) else { continue }
             formatReviewHint.addItem(withTitle: group.title + " → " + popup.title)
             formatReviewHint.lastItem?.representedObject = group.id
+            if pendingFormats[key] != nil {
+                formatReviewHint.lastItem?.image = NSImage(systemSymbolName: "exclamationmark.circle", accessibilityDescription: L("Choose a format"))
+            }
         }
         formatReviewHint.toolTip = formatReviewHint.itemTitles.dropFirst().joined(separator: "\n")
         formatReviewHint.setAccessibilityHelp(formatReviewHint.toolTip)
@@ -342,7 +367,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         statusIcon.widthAnchor.constraint(equalToConstant: 18).isActive = true
         statusIcon.heightAnchor.constraint(equalToConstant: 18).isActive = true
         styleButton(start, symbol: "arrow.triangle.2.circlepath", action: #selector(convertFiles))
-        styleButton(cancel, symbol: "xmark", action: #selector(cancelConversion))
+        styleButton(cancel, symbol: "xmark", action: #selector(confirmInterruption))
         cancel.keyEquivalent = "\u{1b}"
         styleButton(reveal, symbol: "arrow.up.forward.square", action: #selector(showResults))
         styleButton(reportButton, symbol: "doc.text", action: #selector(showReport))
@@ -432,7 +457,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         let symbols: [BatchPhase: String] = [.empty: "circle.dashed", .inspecting: "doc.text.magnifyingglass", .ready: "checkmark.circle", .converting: "arrow.triangle.2.circlepath", .complete: "checkmark.circle.fill", .attention: "exclamationmark.triangle", .checking: "checkmark.shield"]
         statusIcon.image = NSImage(systemSymbolName: symbols[phase] ?? "circle", accessibilityDescription: nil)
         statusIcon.contentTintColor = phase == .attention ? .systemOrange : (phase == .complete ? .systemGreen : .secondaryLabelColor)
-        let count = readyCount
+        let count = pendingFormats.isEmpty ? readyCount : 0
         start.isEnabled = canConvert
         start.title = phase == .converting ? L("Converting…") : (count > 0
             ? (count == 1 ? L("Convert %ld File", count) : L("Convert %ld Files", count))
@@ -482,17 +507,25 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         let name = item["name"] as? String ?? URL(fileURLWithPath: path).lastPathComponent
         let format = (item["format"] as? String ?? "").uppercased()
         let detail: String
-        if let outcome = outcomes[path], !showingPlan || outcome.failed {
+        let category = item["category"] as? String ?? ""
+        if let outcome = outcomes[path], !showingPlan {
             detail = outcome.failed ? L("Failed · Space for details") : outcome.text
+        } else if item["error"] is NSNull, pendingFormats[category] != nil {
+            detail = L("%@ → Choose a format", format)
         } else if willSkip(item) {
             detail = L("Will skip · already %@", format)
         } else if item["error"] is String {
             detail = L("Unsupported · Space for details")
         } else {
-            let category = item["category"] as? String ?? ""
             let target = (selectors[category]?.selectedItem?.representedObject as? String)?.uppercased()
             let conversion = target.map { format + " → " + $0 } ?? format
-            detail = format.isEmpty ? (phase == .attention ? L("Not inspected · see status below") : L("Detecting file type…")) : "\(conversion) · \(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)"
+            if format.isEmpty {
+                detail = phase == .attention ? L("Not inspected · see status below") : L("Detecting file type…")
+            } else if outcomes[path]?.failed == true {
+                detail = L("%@ · Last attempt failed · Space for details", conversion)
+            } else {
+                detail = "\(conversion) · \(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)"
+            }
         }
         if fileIcons[path] == nil { fileIcons[path] = NSWorkspace.shared.icon(forFile: path) }
         cell.configure(name: name, detail: detail, icon: fileIcons[path], color: .labelColor, path: path, error: queueError(at: row)?.message)
@@ -540,7 +573,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
             status.stringValue = L("Select at most 1,000 files per batch.")
             phase = .attention; refreshPresentation(); return
         }
-        if !combined.isEmpty { loadFiles(combined) }
+        if !combined.isEmpty { loadFiles(combined, reviewing: formatRequests) }
     }
 
     @objc func removeSelectedFiles() {
@@ -549,7 +582,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         guard !selected.isEmpty else { return }
         let items = queueItems
         let remaining = items.enumerated().filter { !selected.contains($0.offset) }.compactMap { $0.element["path"] as? String }
-        if remaining.isEmpty { clearFiles() } else { loadFiles(remaining) }
+        if remaining.isEmpty { clearFiles() } else { loadFiles(remaining, reviewing: formatRequests) }
     }
 
     @objc func clearFiles() {
@@ -558,7 +591,7 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
         for control in qualityControls.values { control.pendingSave?.cancel() }
         files = []; infos = []; readyCount = 0; fileIcons = [:]
         resetOutcomes()
-        presetFormat = nil; rejectedPreset = nil
+        presetFormat = nil; pendingFormats = [:]
         selectors.removeAll(); formatExplanations.removeAll(); qualityControls.removeAll()
         formats.arrangedSubviews.forEach { formats.removeArrangedSubview($0); $0.removeFromSuperview() }
         resultURL = nil; resultURLs = []; lastSummary = ""
@@ -598,12 +631,16 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
 
     // Recompute when the plan changes, never on selection or progress ticks.
     func refreshPlan() {
+        if !showingPlan && !outcomes.isEmpty {
+            summary.stringValue = L("The queue shows your next conversion. Results and errors refer to the last attempt.")
+        }
         showingPlan = true
         let failed = infos.filter { $0["error"] is String }.count
         let skipped = skipSame.state == .on ? infos.filter(willSkip).count : 0
         readyCount = infos.count - failed - skipped
-        if let rejectedPreset {
-            status.stringValue = L("%@ does not suit every selected file. Choose a format for each group.", rejectedPreset.uppercased())
+        if let key = Self.categoryOrder.first(where: { pendingFormats[$0] != nil }),
+           let group = FormatCatalog.groups.first(where: { $0.id == key }) {
+            status.stringValue = L("Choose a format for %@ to continue.", group.title)
         } else if readyCount == 0 && skipped > 0 {
             status.stringValue = L("All supported files match. Change format or turn off Skip in Batch options.") + (failed > 0 ? L(" %ld unsupported.", failed) : "")
         } else if skipped > 0 || failed > 0 {
@@ -616,13 +653,17 @@ extension ConverterApp: NSTableViewDataSource, NSTableViewDelegate {
                 ? L("Ready to convert %ld file.", readyCount)
                 : L("Ready to convert %ld files.", readyCount)
         }
-        phase = readyCount == 0 || failed > 0 || rejectedPreset != nil ? .attention : .ready
+        phase = readyCount == 0 || failed > 0 || !pendingFormats.isEmpty ? .attention : .ready
     }
 
     @objc func formatChanged(_ sender: NSPopUpButton) {
         guard !busy, let category = selectors.first(where: { $0.value === sender })?.key,
               let format = sender.selectedItem?.representedObject as? String else { return }
-        rejectedPreset = nil
+        if pendingFormats.removeValue(forKey: category) != nil {
+            if sender.item(at: 0)?.representedObject == nil { sender.removeItem(at: 0) }
+            sender.setAccessibilityHelp(nil)
+            qualityControls[category]?.isHidden = false
+        }
         draftTargets[category] = format
         updateFormatNavigation()
         if let advice = formatExplanations[category] {

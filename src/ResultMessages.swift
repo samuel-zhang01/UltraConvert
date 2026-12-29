@@ -50,6 +50,14 @@ enum ResultMessages {
             return L("Conversion cancelled.")
         case "Engine output exceeded the safety limit":
             return L("The conversion tool returned more data than the safety limit allows.")
+        case "This file was not ready for conversion. Review it again.":
+            return L("This file was not ready for conversion. Review it again.")
+        case "The reviewed file list does not match this selection. Add the files again.":
+            return L("The reviewed file list does not match this selection. Add the files again.")
+        case "A companion file changed. Select the source again.":
+            return L("A companion file changed. Select the source again.")
+        case "A companion must be a regular file beside the source.":
+            return L("A companion must be a regular file beside the source.")
         case "Source changed after recognition; select it again":
             return L("The file changed after it was identified. Select it again.")
         case "Source changed during conversion. Select the file again.":
@@ -73,7 +81,13 @@ enum ResultMessages {
         case "The encoded video is less than half its original length. Check the source timestamps. No output was saved.":
             return L("The video was cut to less than half its original length. Check the source timestamps. No file was saved.")
 
-        // Video estimates
+        // Size estimates
+        case "Choose one supported image and a lossy image format.":
+            return L("Choose one image and a supported format with adjustable quality.")
+        case "Image size estimate timed out.":
+            return L("The image took too long to measure.")
+        case "The image estimate produced no readable output.":
+            return L("The temporary image could not be read.")
         case "Choose one supported video and a lossy video format.":
             return L("Select one supported video and a video format with lossy compression.")
         case "Choose a custom quality before estimating size.":
@@ -81,7 +95,7 @@ enum ResultMessages {
         case "The video duration could not be read.":
             return L("The video duration could not be read.")
         case "The source changed. Add it again and retry the estimate.":
-            return L("The video changed. Add it again and retry the estimate.")
+            return L("The file changed. Add it again and retry the estimate.")
         case "A sample could not be read near its requested position.":
             return L("Part of the video could not be sampled at the requested position.")
         case "Size estimate cancelled":

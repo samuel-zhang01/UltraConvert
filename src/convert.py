@@ -12,6 +12,7 @@ import math
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -232,16 +233,86 @@ def probe(path, *, measure_aac=False):
     return result
 
 
-def inspect(path):
-    path = Path(path).expanduser().absolute()
-    info = {
+_ESTIMATE_CHANGED = "The source changed. Add it again and retry the estimate."
+_REVIEW_CHANGED = "Source changed after recognition; select it again"
+_COMPANION_CHANGED = "A companion file changed. Select the source again."
+_REVIEW_REJECTED = "This file was not ready for conversion. Review it again."
+_REVIEW_INVALID = "The reviewed file list does not match this selection. Add the files again."
+_SHP_SIDECARS = (".shx", ".dbf", ".prj", ".cpg", ".sbn", ".sbx", ".qix")
+_COMPANIONS = {
+    "wkt": (".attributes.json", ".prj"),
+    "gml": (".xsd",),
+    # The Shapefile driver also recognizes uppercase extensions on
+    # case-sensitive filesystems. Include metadata from GDAL/Esri exports.
+    "shp": (*_SHP_SIDECARS, *(s.upper() for s in _SHP_SIDECARS), ".shp.xml", ".SHP.XML"),
+    # SQLite data may still reside in a journal or a write-ahead log.
+    # The shared-memory index is transient and is not part of the data.
+    "gpkg": ("-journal", "-wal"),
+}
+
+
+def _diagnostic(message):
+    """Keep even an unusually long decoder error inside the UI's response budget."""
+    raw = message[:4097].encode("utf-8", errors="replace")
+    if len(raw) > 4096:
+        return raw[:4093].decode("utf-8", errors="ignore") + "…"
+    return raw.decode("utf-8")
+
+
+def _fingerprint(metadata):
+    return [metadata.st_dev, metadata.st_ino, metadata.st_size, metadata.st_mtime_ns]
+
+
+def _valid_version(value):
+    return isinstance(value, list) and len(value) == 4 and all(type(v) is int for v in value)
+
+
+def _companion_versions(path, fmt, *, reviewed=False):
+    """Record present and absent sidecars. No path comes from the review file."""
+    versions = {}
+    for suffix in _COMPANIONS[fmt]:
+        companion = (
+            path.with_name(path.name + suffix) if fmt == "gpkg" else path.with_suffix(suffix)
+        )
+        try:
+            metadata = companion.lstat()
+        except OSError as exc:
+            if exc.errno not in (errno.ENOENT, errno.ENAMETOOLONG):
+                raise
+            versions[suffix] = None
+            continue
+        if reviewed and not stat.S_ISREG(metadata.st_mode):
+            raise ValueError("A companion must be a regular file beside the source.")
+        versions[suffix] = _fingerprint(metadata)
+    return versions
+
+
+def _check_companions(path, info):
+    fmt = info["format"]
+    if fmt in _COMPANIONS:
+        try:
+            if info.get("companions") != _companion_versions(path, fmt, reviewed=True):
+                raise ValueError(_COMPANION_CHANGED)
+        except OSError as exc:
+            raise ValueError(_COMPANION_CHANGED) from exc
+
+
+def _file_info(path, error=None):
+    return {
         "path": str(path),
         "name": path.name,
         "format": "",
         "category": "",
         "targets": [],
-        "error": None,
+        "error": error,
     }
+
+
+def inspect(path, *, expected_fingerprint=None):
+    path = Path(path).expanduser().absolute()
+    if CANCEL.is_set():
+        return _file_info(path, "Conversion cancelled")
+    info = _file_info(path)
     try:
         if path.is_symlink():
             path = path.resolve(strict=True)
@@ -249,13 +320,14 @@ def inspect(path):
         if not path.is_file():
             raise ValueError("Select files; folders are not converted recursively")
         metadata = path.stat()
+        fingerprint = _fingerprint(metadata)
+        if expected_fingerprint is not None and expected_fingerprint != ":".join(
+            map(str, fingerprint)
+        ):
+            # A stale estimate request must not decode the replacement file.
+            raise ValueError(_ESTIMATE_CHANGED)
         info["size_bytes"] = metadata.st_size
-        info["fingerprint"] = [
-            metadata.st_dev,
-            metadata.st_ino,
-            metadata.st_size,
-            metadata.st_mtime_ns,
-        ]
+        info["fingerprint"] = fingerprint
         ext = ALIASES.get(path.suffix[1:].lower(), path.suffix[1:].lower())
         with path.open("rb") as stream:
             head = stream.read(8192)
@@ -443,11 +515,16 @@ def inspect(path):
                 # Our local APE verifier accepts mono and stereo only.
                 targets.remove("ape")
             if category == "video":
+                # Distinguish unavailable audio timing from the duration of
+                # the container. The slider uses the first mapped audio track.
+                info["audio_duration"] = compression.primary_audio_seconds(media)
                 video_seconds = primary_video_seconds(media)
                 if video_seconds:
                     info["video_duration"] = video_seconds
         if category == "config":
             structured.signature(data if parsed_json else structured.load(path, fmt))
+        if fmt in _COMPANIONS:
+            info["companions"] = _companion_versions(path, fmt)
         if (
             category == "document"
             and fmt in ("md", "html", "tex", "rtf")
@@ -456,8 +533,115 @@ def inspect(path):
             raise ValueError("Text document exceeds the 64 MiB safety limit")
         info.update(format=fmt, category=category, targets=targets)
     except Exception as exc:
-        info["error"] = str(exc)
+        info["error"] = _diagnostic(str(exc))
     return info
+
+
+def _read_review(manifest, files):
+    """Bind the GUI review to its original absolute paths before resolving any links."""
+    try:
+        rows = json.loads(
+            guards.bounded_read(manifest, 32 * 1024 * 1024),
+            object_pairs_hook=structured.unique_pairs,
+        )
+    except (ValueError, RecursionError, OSError) as exc:
+        raise ValueError(_REVIEW_INVALID) from exc
+    if not isinstance(rows, list) or not 1 <= len(rows) <= guards.MAX_FILES:
+        raise ValueError(_REVIEW_INVALID)
+    reviewed = {}
+    for row in rows:
+        if not isinstance(row, dict) or "fingerprint" not in row:
+            raise ValueError(_REVIEW_INVALID)
+        path, version, error = row.get("path"), row["fingerprint"], row.get("error")
+        if (
+            not isinstance(path, str)
+            or not os.path.isabs(path)
+            or "\x00" in path
+            or str(Path(path)) != path
+            or ".." in Path(path).parts
+        ):
+            raise ValueError(_REVIEW_INVALID)
+        if version is not None and (not _valid_version(version) or error is not None):
+            raise ValueError(_REVIEW_INVALID)
+        if "companions" in row:
+            companions = row["companions"]
+            if (
+                version is None
+                or not isinstance(companions, dict)
+                or not any(companions.keys() == set(keys) for keys in _COMPANIONS.values())
+                or any(v is not None and not _valid_version(v) for v in companions.values())
+            ):
+                raise ValueError(_REVIEW_INVALID)
+        if error is not None and not isinstance(error, str):
+            raise ValueError(_REVIEW_INVALID)
+        if path in reviewed and reviewed[path] != row:
+            raise ValueError(_REVIEW_INVALID)
+        reviewed[path] = row
+    if list(reviewed) != files:
+        raise ValueError(_REVIEW_INVALID)
+    return reviewed
+
+
+def _matches_source(path, fingerprint, *, reviewed):
+    # The first inspection returned canonical paths. A link introduced since
+    # then can redirect Convert Here even if the file itself has the same inode.
+    try:
+        if reviewed and path.resolve(strict=True) != path:
+            return False
+        return _fingerprint(path.stat()) == fingerprint
+    except OSError:
+        return False
+
+
+def _inspect_reviewed(row):
+    path = Path(row["path"])
+    if CANCEL.is_set():
+        return _file_info(path, "Conversion cancelled")
+    version = row["fingerprint"]
+    if version is None:
+        return _file_info(path, _diagnostic(row.get("error") or _REVIEW_REJECTED))
+    if not _matches_source(path, version, reviewed=True):
+        return _file_info(path, _REVIEW_CHANGED)
+    info = inspect(path, expected_fingerprint=":".join(map(str, version)))
+    if (
+        info["path"] != row["path"]
+        or info.get("fingerprint") != version
+        or not _matches_source(path, version, reviewed=True)
+    ):
+        return _file_info(path, _REVIEW_CHANGED)
+    if info.get("companions") != row.get("companions"):
+        return _file_info(path, _COMPANION_CHANGED)
+    return info
+
+
+def _redirected_review_folder(folder, review):
+    """Refuse an output/report root reached via a replaced reviewed folder."""
+    if not review:
+        return False
+    # Compare filesystem identities instead of path spellings. macOS can
+    # resolve case variants, Unicode normalization variants and other links
+    # to the very same directory. Include the nearest existing ancestors if
+    # the destination itself has not been created yet.
+    parents = {parent for path in review for parent in Path(path).parents}
+    links = [parent for parent in parents if parent.is_symlink()]
+    if not links:
+        return False
+    actual = folder.resolve()
+    identities = set()
+    for parent in (actual, *actual.parents):
+        try:
+            st = parent.stat()
+        except FileNotFoundError:
+            continue
+        identities.add((st.st_dev, st.st_ino))
+    for parent in links:
+        try:
+            st = parent.stat()
+        except FileNotFoundError:
+            continue
+        if (st.st_dev, st.st_ino) in identities:
+            return True
+    return False
 
 
 def image_convert(source, fmt, dest, target, stage, execute, quality=None):
@@ -532,6 +716,13 @@ def primary_video_seconds(media):
 
 
 def media_convert(source, dest, target, stage, execute, quality=None, sample=None, info=None):
+    start = sample[0] if sample else 0
+    # Unindexed transport streams can seek *after* the previous keyframe,
+    # leaving all or part of a four-second sample audio-only. Decode a
+    # bounded lead-in before encoding the requested scene in these files.
+    transport = (info or {}).get("format") in ("ts", "mts", "m2ts")
+    lead_in = min(start, 15) if transport else 0
+    seek = start - lead_in
     base = [
         "ffmpeg",
         "-nostdin",
@@ -547,9 +738,12 @@ def media_convert(source, dest, target, stage, execute, quality=None, sample=Non
         "2",
         "-protocol_whitelist",
         "file,pipe",
-        *(["-ss", f"{sample[0]:.6f}"] if sample else []),
+        # A zero seek can jump past the only keyframe in short AVI/FLV
+        # clips. Read the beginning exactly as the actual conversion does.
+        *(["-ss", f"{seek:.6f}"] if seek > 0 else []),
         "-i",
         str(source),
+        *(["-ss", f"{lead_in:.6f}"] if lead_in > 0 else []),
     ]
     notes = [
         "Media export uses the first video/audio stream; subtitles, attachments and extra tracks are not retained. Lossy formats re-encode."
@@ -688,6 +882,54 @@ def media_convert(source, dest, target, stage, execute, quality=None, sample=Non
     return notes, data
 
 
+def _estimate_source(info):
+    if CANCEL.is_set():
+        raise InterruptedError("Size estimate cancelled")
+    source = Path(info["path"])
+    try:
+        current = source.stat()
+    except FileNotFoundError as exc:
+        raise ValueError(_ESTIMATE_CHANGED) from exc
+    if _fingerprint(current) != info.get("fingerprint"):
+        raise ValueError(_ESTIMATE_CHANGED)
+    return source
+
+
+def estimate_image(info, target, quality):
+    """Use the normal image encoder in a private, disposable directory."""
+    if info["error"] or info["category"] != "image" or target not in compression.IMAGE_TARGETS:
+        raise ValueError("Choose one supported image and a lossy image format.")
+    if compression.validate_quality(quality) is None:
+        raise ValueError("Choose a custom quality before estimating size.")
+    source = _estimate_source(info)
+    deadline = time.monotonic() + 30
+
+    def execute(args):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Image size estimate timed out.")
+        try:
+            run(args, cwd=stage, timeout=remaining)
+        except TimeoutError as exc:
+            raise TimeoutError("Image size estimate timed out.") from exc
+
+    with tempfile.TemporaryDirectory(prefix="ultraconvert-size-") as temporary:
+        stage = Path(temporary)
+        dest = stage / f"sample.{target}"
+        image_convert(source, info["format"], dest, target, stage, execute, quality)
+        # A multi-page TIFF or icon may produce a numbered set of images.
+        # Include every verified output and never count the source symlink.
+        sizes = [
+            path.stat().st_size
+            for path in stage.glob(f"*.{target}")
+            if not path.is_symlink() and path.is_file()
+        ]
+        if not sizes or not all(sizes):
+            raise ValueError("The image estimate produced no readable output.")
+    _estimate_source(info)
+    return {"estimated_bytes": sum(sizes), "output_count": len(sizes)}
+
+
 def estimate_video(info, target, quality, progress=None):
     if info["error"] or info["category"] != "video" or target not in compression.VIDEO_TARGETS:
         raise ValueError("Choose one supported video and a lossy video format.")
@@ -700,16 +942,7 @@ def estimate_video(info, target, quality, progress=None):
         or not 0 < duration <= 1e12
     ):
         raise ValueError("The video duration could not be read.")
-    source = Path(info["path"])
-
-    def check_source():
-        metadata = source.stat()
-        if [metadata.st_dev, metadata.st_ino, metadata.st_size, metadata.st_mtime_ns] != info.get(
-            "fingerprint"
-        ):
-            raise ValueError("The source changed. Add it again and retry the estimate.")
-
-    check_source()
+    source = _estimate_source(info)
     # Encode at most twelve seconds, with the same output profile used by
     # Convert. Short clips are sampled once; longer clips sample three scenes.
     samples = (
@@ -722,8 +955,6 @@ def estimate_video(info, target, quality, progress=None):
     with tempfile.TemporaryDirectory(prefix="ultraconvert-size-") as temporary:
         stage = Path(temporary)
         for index, sample in enumerate(samples):
-            if CANCEL.is_set():
-                raise InterruptedError("Size estimate cancelled")
             if progress:
                 progress(index, len(samples))
             dest = stage / f"sample-{index}.{target}"
@@ -740,14 +971,21 @@ def estimate_video(info, target, quality, progress=None):
             seconds = compression.media_metadata(sample_probe).get("duration", 0)
             if not 0 < seconds <= sample[1] + 1 or seconds < sample[1] * 0.8:
                 raise ValueError("A sample could not be read near its requested position.")
+            # A full-length audio track can mask missing picture frames
+            # after a seek, making a partial sample look complete.
+            picture = primary_video_seconds(sample_probe)
+            if sample[0] and picture and picture < sample[1] * 0.8:
+                raise ValueError("A sample could not be read near its requested position.")
             total_seconds += seconds
             total_bytes += dest.stat().st_size
             dest.unlink()
-    if CANCEL.is_set():
-        raise InterruptedError("Size estimate cancelled")
-    check_source()
+            _estimate_source(info)
     return {
-        "estimated_bytes": round(total_bytes * duration / total_seconds),
+        # Full short clips already include all header bytes and encoder
+        # padding. Rescaling by the padded duration undercounts these files.
+        "estimated_bytes": total_bytes
+        if len(samples) == 1
+        else round(total_bytes * duration / total_seconds),
         "sample_seconds": total_seconds,
     }
 
@@ -1008,6 +1246,7 @@ def convert_one(
     quality=None,
     progress=False,
     omit_report=False,
+    reviewed=False,
 ):
     source = Path(info["path"])
     label = guards.output_name(source.stem)
@@ -1027,18 +1266,16 @@ def convert_one(
         return result
     equivalent = {"jpeg": "jpg", "yml": "yaml", "mpeg": "mpg"}
     try:
+        if CANCEL.is_set():
+            raise InterruptedError("Conversion cancelled")
         compression.validate_quality(quality)
         if quality is not None:
             result["quality"] = quality
             result["quality_applied"] = False
-        metadata = source.stat()
-        if info.get("fingerprint") != [
-            metadata.st_dev,
-            metadata.st_ino,
-            metadata.st_size,
-            metadata.st_mtime_ns,
-        ]:
-            raise ValueError("Source changed after recognition; select it again")
+        if not _matches_source(source, info.get("fingerprint"), reviewed=reviewed):
+            raise ValueError(_REVIEW_CHANGED)
+        if reviewed:
+            _check_companions(source, info)
         if skip_same and equivalent.get(info["format"], info["format"]) == equivalent.get(
             target, target
         ):
@@ -1053,9 +1290,12 @@ def convert_one(
             stage = Path(tmp)
             extension = "m4a" if target == "alac" else target
             dest = stage / f"{label}.{extension}"
+            progress_duration = info.get("duration")
+            if target in FORMATS["audio"]:
+                progress_duration = info.get("audio_duration") or progress_duration
 
             def execute(args):
-                if progress and args[0] == "ffmpeg" and info.get("duration"):
+                if progress and args[0] == "ffmpeg" and progress_duration:
                     return run(
                         [
                             args[0],
@@ -1069,7 +1309,10 @@ def convert_one(
                         cwd=stage,
                         log=result["commands"],
                         progress=lambda seconds: emit(
-                            {"event": "encoding", "fraction": min(0.99, seconds / info["duration"])}
+                            {
+                                "event": "encoding",
+                                "fraction": min(0.99, seconds / progress_duration),
+                            }
                         ),
                     )
                 return run(args, cwd=stage, log=result["commands"])
@@ -1121,11 +1364,10 @@ def convert_one(
             ]
             if not outputs or not all(p.stat().st_size for p in outputs):
                 raise ValueError("Conversion produced no readable output")
-            current = source.stat()
-            if [current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns] != info[
-                "fingerprint"
-            ]:
+            if not _matches_source(source, info["fingerprint"], reviewed=reviewed):
                 raise ValueError("Source changed during conversion. Select the file again.")
+            if reviewed:
+                _check_companions(source, info)
             if CANCEL.is_set():
                 raise InterruptedError("Conversion cancelled")
             if here or omit_report:
@@ -1176,13 +1418,26 @@ def main():
     signal.signal(signal.SIGINT, cancel)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="*")
-    parser.add_argument("--inspect", action="store_true")
-    parser.add_argument("--estimate-video-size", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--inspect", action="store_true")
+    mode.add_argument("--estimate-video-size", action="store_true")
+    mode.add_argument("--estimate-image-size", action="store_true")
+    parser.add_argument(
+        "--source-fingerprint",
+        metavar="DEV:INO:SIZE:MTIME_NS",
+        help="Require a match with the previously inspected file before estimating size",
+    )
     parser.add_argument(
         "--progress", action="store_true", help="Report encoding progress for a single file"
     )
     parser.add_argument("--to", choices=[fmt for group in FORMATS.values() for fmt in group])
     parser.add_argument("--plan", type=Path, help="JSON mapping category names to output formats")
+    parser.add_argument("--review", type=Path, help="Bind conversion to a reviewed file list")
+    parser.add_argument(
+        "--compact-progress",
+        action="store_true",
+        help="Send reviewed results in file events without repeating them in the final summary",
+    )
     parser.add_argument("--output", type=Path)
     parser.add_argument(
         "--here", action="store_true", help="Save converted files directly beside their sources"
@@ -1225,34 +1480,47 @@ def main():
         parser.error("Select at most 1000 files per batch")
     if args.here and args.output:
         parser.error("Choose either --here or --output")
-    if args.estimate_video_size and (len(args.files) != 1 or not args.to or args.quality is None):
-        parser.error("Size estimation needs one video, --to FORMAT and --quality")
-    files = list(dict.fromkeys(str(Path(p).expanduser().resolve()) for p in args.files))
+    estimating = args.estimate_video_size or args.estimate_image_size
+    if estimating and (len(args.files) != 1 or not args.to or args.quality is None):
+        parser.error("Size estimation needs one file, --to FORMAT and --quality")
+    if args.source_fingerprint is not None and not estimating:
+        parser.error("--source-fingerprint requires a size estimate")
+    if args.review and (estimating or args.inspect):
+        parser.error("--review requires a conversion")
+    if args.compact_progress and not args.review:
+        parser.error("--compact-progress requires --review")
+    # The reviewed list already contains paths resolved by --inspect. Do not
+    # follow newly introduced links before checking against that list.
+    files = list(
+        dict.fromkeys(
+            args.files if args.review else (str(Path(p).expanduser().resolve()) for p in args.files)
+        )
+    )
     # Finder selections often include all Shapefile components: don't convert those separately.
     shp_stems = {
         (str(Path(p).parent), Path(p).stem.lower())
         for p in files
         if Path(p).suffix.lower() == ".shp"
     }
-    sidecars = {".shx", ".dbf", ".prj", ".cpg", ".sbn", ".sbx", ".qix"}
     files = [
         p
         for p in files
         if not (
-            Path(p).suffix.lower() in sidecars
+            Path(p).suffix.lower() in _SHP_SIDECARS
             and (str(Path(p).parent), Path(p).stem.lower()) in shp_stems
         )
     ]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        infos = list(pool.map(inspect, files))
-    if args.inspect:
-        emit({"files": infos, "formats": FORMATS})
-        return 130 if CANCEL.is_set() else 0
-    if args.estimate_video_size:
+    if estimating:
         try:
+            info = inspect(files[0], expected_fingerprint=args.source_fingerprint)
+            if args.source_fingerprint is not None and "fingerprint" not in info:
+                raise ValueError(_ESTIMATE_CHANGED)
+            if args.estimate_image_size:
+                emit(estimate_image(info, args.to, args.quality))
+                return 0
             emit(
                 estimate_video(
-                    infos[0],
+                    info,
                     args.to,
                     args.quality,
                     progress=(
@@ -1268,6 +1536,15 @@ def main():
         except (ValueError, RuntimeError, OSError, TimeoutError, InterruptedError) as exc:
             emit({"error": str(exc)})
             return 130 if CANCEL.is_set() else 1
+    review = _read_review(args.review, files) if args.review else None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        if review:
+            infos = list(pool.map(_inspect_reviewed, review.values()))
+        else:
+            infos = list(pool.map(inspect, files))
+    if args.inspect:
+        emit({"files": infos, "formats": FORMATS})
+        return 130 if CANCEL.is_set() else 0
     if not args.to and not args.plan:
         parser.error("Use --to FORMAT or --plan PLAN.json")
     if args.plan:
@@ -1292,9 +1569,17 @@ def main():
     parents = list(
         dict.fromkeys(Path(info["path"]).parent if args.here else destination for info in infos)
     )
-    if args.here and any(not p.is_dir() for p in parents):
+    if not review and args.here and any(not p.is_dir() for p in parents):
         raise ValueError("A source folder is unavailable; choose a destination folder instead")
+    # A failed review should still produce file events, without creating a
+    # destination or report alongside a file that was moved or replaced.
+    if review and not args.here and all(info["error"] for info in infos):
+        parents = []
+    if parents and not args.here and _redirected_review_folder(destination, review):
+        raise ValueError("A source folder is unavailable; choose a destination folder instead")
+    unavailable_reports = 0
     try:
+        report_folder = None
         if args.here and not args.no_report:
             report_root = (
                 (
@@ -1304,14 +1589,17 @@ def main():
                 .expanduser()
                 .absolute()
             )
-            report_root.mkdir(mode=0o700, parents=True, exist_ok=True)
-            report_folder = report_root / f"Converted {stamp} {uuid.uuid4().hex[:8]}"
-            report_folder.mkdir(mode=0o700, exist_ok=False)
-            created.append(report_folder)
+            if _redirected_review_folder(report_root, review):
+                unavailable_reports = len(parents)
+            else:
+                report_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+                report_folder = report_root / f"Converted {stamp} {uuid.uuid4().hex[:8]}"
+                report_folder.mkdir(mode=0o700, exist_ok=False)
+                created.append(report_folder)
         for parent in parents:
             if args.here:
                 batches[parent] = parent
-                if args.no_report:
+                if report_folder is None:
                     continue
                 name = (
                     "conversion-report.json"
@@ -1331,7 +1619,7 @@ def main():
         for batch in created:
             batch.rmdir()
         raise
-    first_batch = next(iter(batches.values()))
+    first_batch = next(iter(batches.values()), "")
     emit(
         {
             "event": "start",
@@ -1358,7 +1646,7 @@ def main():
                 convert_one,
                 info,
                 args.to or plan.get(info["category"], ""),
-                batches[Path(info["path"]).parent if args.here else destination],
+                batches.get(Path(info["path"]).parent if args.here else destination, destination),
                 i,
                 args.source_crs,
                 args.skip_same,
@@ -1366,18 +1654,27 @@ def main():
                 getattr(args, "quality_" + info["category"], None) or args.quality,
                 args.progress and len(infos) == 1,
                 args.no_report,
+                bool(review),
             ): i
             for i, info in enumerate(infos)
         }
         for future in concurrent.futures.as_completed(futures):
             result = future.result()
+            # Command logs contain private paths and are not part of the
+            # progress protocol or saved reports. Release them immediately.
+            result.pop("commands", None)
+            result.pop("targets", None)
+            result.pop("companions", None)
             results.append(result)
+            event_result = result
+            if args.compact_progress and result.get("error"):
+                event_result = {**result, "error": _diagnostic(result["error"])}
             emit(
                 {
                     "event": "file",
                     "completed": len(results),
                     "total": len(infos),
-                    "result": {k: v for k, v in result.items() if k not in ("commands", "targets")},
+                    "result": event_result,
                 }
             )
     report = {
@@ -1385,7 +1682,7 @@ def main():
         "output": str(first_batch),
         "outputs": list(map(str, batches.values())),
         "reports": [],
-        "report_failures": 0,
+        "report_failures": unavailable_reports,
         "result_files": [r["output"] for r in results if r["output"]],
         "placement": "here" if args.here else "destination",
         "success": sum(r["success"] and not r.get("skipped") for r in results),
@@ -1394,11 +1691,7 @@ def main():
         "cancelled": CANCEL.is_set(),
         "results": sorted(results, key=lambda r: r["path"]),
     }
-    # Never persist engine argument lists or raw command logs. Each folder's
-    # report refers only to that folder, even when names repeat across inputs.
-    report["results"] = [
-        {k: v for k, v in r.items() if k not in ("commands", "targets")} for r in report["results"]
-    ]
+    # Each folder's report refers only to that folder, even when names repeat.
     grouped = {parent: [] for parent in report_paths}
     if grouped:
         for result in report["results"]:
@@ -1427,6 +1720,8 @@ def main():
             report["report_failures"] += 1
         else:
             report["reports"].append(str(path))
+    if args.compact_progress:
+        del report["results"]
     emit({"event": "complete", **report})
     return 130 if CANCEL.is_set() else 1 if report["failed"] else 0
 

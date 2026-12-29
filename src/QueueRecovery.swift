@@ -7,9 +7,12 @@ struct QueueRecovery {
     let selection: [String]
     let targets: [String: String]
     let quality: [String: (custom: NSControl.StateValue, value: Double)]
-    let rejectedPreset: String?
+    let formatRequests: [String: String]
     let crs: String
     let fingerprints: [String: [Int64]]
+    // Each entry includes nulls for missing companions. Adding a projection
+    // file changes the meaning of coordinates even if the main file is stable.
+    let companions: [String: NSDictionary]
     let outcomes: [String: (text: String, failed: Bool)]
     let outputBySource: [String: URL]
     let failedPaths: [String]
@@ -24,13 +27,17 @@ struct QueueRecovery {
         selection = app.selectedQueuePaths
         targets = app.selectors.compactMapValues { $0.selectedItem?.representedObject as? String }
         quality = app.qualityControls.mapValues { ($0.custom.state, $0.slider.doubleValue) }
-        rejectedPreset = app.rejectedPreset
+        formatRequests = app.formatRequests
         crs = app.crs.stringValue
         var versions: [String: [Int64]] = [:]
+        var associated: [String: NSDictionary] = [:]
         for item in app.infos {
-            if let path = item["path"] as? String { versions[path] = item["fingerprint"] as? [Int64] }
+            guard let path = item["path"] as? String else { continue }
+            versions[path] = item["fingerprint"] as? [Int64]
+            associated[path] = item["companions"] as? NSDictionary
         }
         fingerprints = versions
+        companions = associated
         // Ignore out-of-queue events. A long external diagnostic should not
         // keep an entire process log alive after Clear.
         let paths = Set(files)
@@ -80,7 +87,8 @@ extension ConverterApp {
         var changedGeo = false
         for item in infos {
             guard let path = item["path"] as? String else { continue }
-            if let version = item["fingerprint"] as? [Int64], version == recovery.fingerprints[path] {
+            if let version = item["fingerprint"] as? [Int64], version == recovery.fingerprints[path],
+               item["companions"] as? NSDictionary == recovery.companions[path] {
                 unchanged.insert(path)
                 if item["error"] is NSNull { outcomes[path] = recovery.outcomes[path] }
             } else if item["category"] as? String == "geo" { changedGeo = true }
@@ -88,7 +96,7 @@ extension ConverterApp {
         // An input CRS is an assertion about these particular source files.
         if !crs.isHidden && !changedGeo { crs.stringValue = recovery.crs }
         for (key, control) in qualityControls {
-            guard let saved = recovery.quality[key], recovery.targets[key] == control.target else { continue }
+            guard let saved = recovery.quality[key], recovery.targets[key] == control.target || pendingFormats[key] != nil else { continue }
             control.custom.state = saved.custom; control.slider.doubleValue = saved.value
             control.refresh()
         }
@@ -96,12 +104,12 @@ extension ConverterApp {
         failedPaths = recovery.failedPaths.filter(unchanged.contains)
         // Never silently accept a fallback if a previously reviewed target
         // is no longer offered for a category after reinspection.
-        let unavailable = recovery.targets.first { category, target in
-            guard let popup = selectors[category] else { return false }
-            return popup.selectedItem?.representedObject as? String != target
+        for (category, target) in recovery.formatRequests {
+            guard let popup = selectors[category], popup.selectedItem?.representedObject as? String != target else { continue }
+            requireFormatChoice(category, unavailable: target)
         }
-        if !selectors.isEmpty, let rejected = recovery.rejectedPreset ?? unavailable?.value {
-            rejectedPreset = rejected
+        if !pendingFormats.isEmpty {
+            updateFormatNavigation()
             refreshPlan()
         } else if let previous = recovery.resultStatus, unchanged.count == files.count,
                   infos.allSatisfy({ $0["error"] is NSNull }) {

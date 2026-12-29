@@ -1,6 +1,7 @@
 """Input limits and safe local resource handling for conversion engines."""
 
 import stat
+import unicodedata
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -76,5 +77,5 @@ def local_resource(link_path, roots):
 def output_name(value):
     import re
 
-    value = re.sub(r"[^\w .-]", "_", value).strip(" .")
+    value = re.sub(r"[^\w .-]", "_", unicodedata.normalize("NFC", value)).strip(" .")
     return value.encode("utf-8")[:80].decode("utf-8", errors="ignore") or "file"

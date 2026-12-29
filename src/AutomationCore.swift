@@ -114,7 +114,8 @@ struct FileStamp: Codable, Equatable {
         return from(info)
     }
     static func from(_ info: stat) -> FileStamp {
-        .init(device: UInt64(info.st_dev), inode: UInt64(info.st_ino), size: info.st_size, modifiedSeconds: Int64(info.st_mtimespec.tv_sec), modifiedNanos: Int64(info.st_mtimespec.tv_nsec))
+        // Darwin's signed dev_t can carry the high bit on mounted volumes.
+        .init(device: UInt64(UInt32(bitPattern: info.st_dev)), inode: UInt64(info.st_ino), size: info.st_size, modifiedSeconds: Int64(info.st_mtimespec.tv_sec), modifiedNanos: Int64(info.st_mtimespec.tv_nsec))
     }
 }
 enum RulePaths {
@@ -141,11 +142,13 @@ enum RulePaths {
         guard values.isDirectory == true, values.isSymbolicLink != true else { throw AutomationIssue(L("Choose an existing ordinary folder: %@.", url.lastPathComponent)) }
         return url.resolvingSymlinksInPath()
     }
-    static func eligible(_ url: URL) -> Bool {
-        let name = url.lastPathComponent.lowercased()
-        return !name.hasPrefix(".") && !["part", "partial", "download", "crdownload", "tmp"].contains(url.pathExtension.lowercased()) && (try? FileStamp.read(url)) != nil
+    static func eligibleStamp(_ url: URL) -> FileStamp? {
+        guard !url.lastPathComponent.hasPrefix("."), !["part", "partial", "download", "crdownload", "tmp"].contains(url.pathExtension.lowercased()) else { return nil }
+        return try? FileStamp.read(url)
     }
-    static func digest(_ url: URL) throws -> Data {
+    static func eligible(_ url: URL) -> Bool { eligibleStamp(url) != nil }
+    static func digest(_ url: URL, checkpoint: () throws -> Void = {}) throws -> Data {
+        try checkpoint()
         let before = try FileStamp.read(url)
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw AutomationIssue(L("Could not read the original safely.")) }
@@ -154,18 +157,24 @@ enum RulePaths {
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
         var hash = SHA256()
-        while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty { hash.update(data: chunk) }
+        while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+            hash.update(data: chunk)
+            try checkpoint()
+        }
         guard try FileStamp.read(url) == before else { throw AutomationIssue(L("The original changed while being checked. It was kept.")) }
+        try checkpoint()
         return Data(hash.finalize())
     }
-    static func publish(_ payload: URL, into folder: URL, name: String, beforeCommit: () throws -> Void = {}) throws -> URL {
+    static func publish(_ payload: URL, into folder: URL, name: String,
+                        copy: (URL, URL) throws -> Void = FileManager.default.copyItem(at:to:),
+                        beforeCommit: (URL) throws -> Void) throws -> URL {
         let fm = FileManager.default
         // Complete the copy before reserving a final visible name. renamex_np
         // with RENAME_EXCL guarantees an existing destination cannot be replaced.
         let temporary = folder.appendingPathComponent(".ultraconvert-" + UUID().uuidString)
-        try fm.copyItem(at: payload, to: temporary)
+        try copy(payload, temporary)
         defer { try? fm.removeItem(at: temporary) }
-        try beforeCommit()
+        try beforeCommit(temporary)
         let base = URL(fileURLWithPath: name).deletingPathExtension().lastPathComponent
         let ext = URL(fileURLWithPath: name).pathExtension
         for suffix in 0..<10000 {

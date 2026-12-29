@@ -54,10 +54,15 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     var outcomeRefresh: DispatchWorkItem?
     var queueReloadCount = 0
     var presetFormat: String?
-    var rejectedPreset: String?
+    // Unavailable choices must be resolved per group, including after a
+    // reinspection. A choice for Audio cannot approve an image conversion.
+    var pendingFormats: [String: String] = [:]
+    var reviewedFormats: [String: String] {
+        selectors.compactMapValues { $0.selectedItem?.representedObject as? String }
+    }
     var readyCount = 0
     var showingPlan = false
-    var canConvert: Bool { !busy && readyCount > 0 && !selectors.isEmpty && rejectedPreset == nil }
+    var canConvert: Bool { !busy && readyCount > 0 && !selectors.isEmpty && pendingFormats.isEmpty && reviewedFormats.count == selectors.count }
     var phase = BatchPhase.empty { didSet { refreshPresentation() } }
     var selectors: [String: NSPopUpButton] = [:]
     var formatExplanations: [String: NSTextField] = [:]
@@ -77,7 +82,9 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
     var process: Process?
     private(set) var cancellationPrompt: NSAlert?
     var busy = false
-    var eventBuffer = Data()
+    #if ULTRACONVERT_INTERFACE_TESTS
+    private var testMessages = EngineMessages()
+    #endif
     var pendingFiles: [String] = []
     var here = true
     var lastSummary = ""
@@ -161,6 +168,13 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         for (title, action, key) in [(L("Cut"), "cut:", "x"), (L("Copy"), "copy:", "c"), (L("Paste"), "paste:", "v"), (L("Select All"), "selectAll:", "a")] {
             editMenu.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
         }
+        editMenu.addItem(.separator())
+        for (title, action, modifiers) in [(L("Find Next"), NSTextFinder.Action.nextMatch, NSEvent.ModifierFlags.command),
+                                           (L("Find Previous"), .previousMatch, [.command, .shift])] {
+            let item = editMenu.addItem(withTitle: title, action: #selector(NSResponder.performTextFinderAction(_:)), keyEquivalent: "g")
+            item.tag = action.rawValue
+            item.keyEquivalentModifierMask = modifiers
+        }
         editMenuItem.submenu = editMenu
         menu.addItem(editMenuItem)
         let windowMenuItem = NSMenuItem()
@@ -195,7 +209,10 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         let restoringUpdate = preferences.object(forKey: "updateRestoreFiles") != nil
         let restored = preferences.stringArray(forKey: "updateRestoreFiles") ?? []
         preferences.removeObject(forKey: "updateRestoreFiles")
-        if args.isEmpty { args = restored.filter { FileManager.default.fileExists(atPath: $0) } }
+        let resumeReview = args.isEmpty && restoringUpdate
+        let restoredFormats = preferences.dictionary(forKey: "updateRestoreFormats") as? [String: String] ?? [:]
+        preferences.removeObject(forKey: "updateRestoreFormats")
+        if resumeReview { args = restored.filter { FileManager.default.fileExists(atPath: $0) } }
         outputURL = defaultFolder()
         if let path = preferences.string(forKey: "updateRestoreDestination"), FileManager.default.fileExists(atPath: path) { outputURL = URL(fileURLWithPath: path) }
         preferences.removeObject(forKey: "updateRestoreDestination")
@@ -208,7 +225,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
         startFolderAutomation()
         applyStartupPresentation(launchedAtLogin: launchedAtLogin, hasFiles: !args.isEmpty || !files.isEmpty || !pendingFiles.isEmpty, restoringUpdate: restoringUpdate)
-        if !args.isEmpty { loadFiles(args) }
+        if !args.isEmpty { loadFiles(args, reviewing: resumeReview ? restoredFormats : [:]) }
         else if !files.isEmpty { loadFiles(files) }
         startUpdater()
         DispatchQueue.main.async { [weak self] in if let self, self.shouldOfferGettingStarted { self.showQuickStart() } }
@@ -222,7 +239,14 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
 
     func receiveOpenFiles(_ filenames: [String]) -> Bool {
         guard !filenames.isEmpty else { return false }
-        if busy { return queuePendingFiles(filenames) }
+        if busy {
+            // An incoming open must not dismiss the previous batch’s results or retry list.
+            guard phase != .converting, !isEstimatingSize else {
+                status.stringValue = L("UltraConvert is processing a batch. Wait for it to finish or cancel, then try again.")
+                return false
+            }
+            return queuePendingFiles(filenames)
+        }
         let selected = uniquePaths(filenames)
         guard selected.count <= 1000 else {
             status.stringValue = L("Select at most 1,000 files per batch.")
@@ -407,9 +431,8 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         launch([], script: "diagnostics.py") { _, output, error in
             self.setBusy(false)
             self.progress.stopAnimation(nil); self.progress.isIndeterminate = false
-            defer { self.loadPendingFiles() }
-            guard let data = output.data(using: .utf8),
-                  let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            defer { self.finishManualWork() }
+            guard let report = output,
                   let checks = report["checks"] as? [[String: Any]] else {
                 self.phase = .attention
                 self.status.stringValue = L("Setup check could not run: %@", String(error.suffix(600)))
@@ -444,8 +467,18 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         }
     }
 
-    func loadPendingFiles() {
-        if !pendingFiles.isEmpty && !busy { let next = pendingFiles; pendingFiles = []; loadFiles(next) }
+    func finishManualWork() {
+        guard !busy else { return }
+        if !pendingFiles.isEmpty {
+            let next = pendingFiles
+            pendingFiles = []
+            loadFiles(next)
+            return
+        }
+        // Deferred relaunch snapshots the final selectors. Only resume after all UI
+        // state and recovery data are committed, including any pending inspection.
+        automation?.manualBatchFinished()
+        updater.workDidFinish()
     }
 
     func setBusy(_ value: Bool) {
@@ -469,26 +502,23 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         saveReports.isEnabled = !value
         saveDefault.isEnabled = !value && !saveDefault.isHidden
         refreshPresentation()
-        if !value { automation?.manualBatchFinished() }
-        if !value { updater.workDidFinish() }
     }
 
-    func launch(_ args: [String], script: String = "convert.py", completion: @escaping (Int32, String, String) -> Void) {
+    func launch(_ args: [String], script: String = "convert.py", completion: @escaping (Int32, [String: Any]?, String) -> Void) {
         let task = Process()
         let backend: BackendPaths
         do { backend = try backendPaths() }
-        catch { completion(1, "", error.localizedDescription); return }
+        catch { completion(1, nil, error.localizedDescription); return }
         backend.configure(task, script: script, arguments: args)
         guard FileManager.default.isExecutableFile(atPath: task.executableURL!.path) else {
-            completion(1, "", backend.bundled ? L("The app's conversion runtime is incomplete. Download a complete replacement app.") : L("The conversion runtime is missing. Run python3 install.py from the UltraConvert repository."))
+            completion(1, nil, backend.bundled ? L("The app's conversion runtime is incomplete. Download a complete replacement app.") : L("The conversion runtime is missing. Run python3 install.py from the UltraConvert repository."))
             return
         }
         let stdout = Pipe(), stderr = Pipe()
         task.standardOutput = stdout; task.standardError = stderr
         process = task
-        eventBuffer = Data()
         do { try task.run() }
-        catch { process = nil; completion(1, "", error.localizedDescription); return }
+        catch { process = nil; completion(1, nil, error.localizedDescription); return }
         let stderrGroup = DispatchGroup()
         let stderrCapture = LockedCapture()
         stderrGroup.enter()
@@ -501,31 +531,42 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             stderrGroup.leave()
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            var data = Data()
+            var messages = EngineMessages()
+            var final: [String: Any]?
             while true {
                 let chunk = stdout.fileHandleForReading.availableData
                 if chunk.isEmpty { break }
-                data.append(chunk)
-                if data.count > 8 * 1024 * 1024 { data.removeFirst(data.count - 8 * 1024 * 1024) }
-                DispatchQueue.main.async { self.handleEvents(chunk) }
+                messages.read(chunk) { event in
+                    switch event["event"] as? String {
+                    case "encoding", "estimating", "file":
+                        DispatchQueue.main.async { self.handleProgress(event) }
+                    case "complete", nil:
+                        final = event
+                    default: break
+                    }
+                }
             }
             task.waitUntilExit()
             stderrGroup.wait()
+            let report = final
+            let diagnostic = messages.overflow ? L("The conversion tool returned more data than the safety limit allows.") : stderrCapture.text()
+            // FIFO delivery keeps the last file event ahead of completion.
             DispatchQueue.main.async {
                 self.process = nil
-                // The bounded tail can start inside a multibyte filename. Keep
-                // complete JSON lines, including the final conversion report.
-                completion(task.terminationStatus, String(decoding: data, as: UTF8.self), stderrCapture.text())
+                completion(task.terminationStatus, report, diagnostic)
             }
         }
     }
 
-    func loadFiles(_ selected: [String], restoring recovery: QueueRecovery? = nil) {
+    func loadFiles(_ selected: [String], restoring recovery: QueueRecovery? = nil, reviewing review: [String: String] = [:]) {
         guard !busy else { queuePendingFiles(selected); return }
         let selected = uniquePaths(selected)
         guard selected.count <= 1000 else { status.stringValue = L("Select at most 1,000 files per batch."); return }
         guard !selected.isEmpty else { clearFiles(); return }
         clearedQueue = nil
+        let request = presetFormat
+        presetFormat = nil
+        pendingFormats = [:]
         for (key, popup) in selectors {
             if let value = popup.selectedItem?.representedObject as? String { draftTargets[key] = value }
         }
@@ -550,29 +591,39 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         launch(["--inspect", "--jobs", String(jobs.indexOfSelectedItem + 1), "--"] + files) { code, output, error in
             defer {
                 if let recovery { self.restoreQueueDetails(recovery) }
-                self.loadPendingFiles()
+                self.finishManualWork()
             }
             self.progress.stopAnimation(nil); self.progress.isIndeterminate = false
             self.setBusy(false)
-            guard code == 0, let data = output.data(using: .utf8),
-                  let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let infos = parsed["files"] as? [[String: Any]] else {
+            guard code == 0, let infos = output?["files"] as? [[String: Any]], !infos.isEmpty,
+                  infos.allSatisfy({ $0["path"] is String }) else {
                 self.phase = .attention
-                self.status.stringValue = code == 130 ? L("Recognition cancelled. Add files to try again.") : L("Could not inspect files: %@", String(error.suffix(1200)))
+                if code == 130 || code == 15 {
+                    self.status.stringValue = L("Recognition cancelled. Add files to try again.")
+                } else {
+                    self.status.stringValue = error.isEmpty
+                        ? L("File recognition stopped. Add the files again to retry.")
+                        : L("Could not inspect files: %@", String(error.suffix(1200)))
+                }
                 self.start.isEnabled = false
                 self.refreshQueue()
                 return
             }
-            self.infos = infos
-            self.files = infos.compactMap { $0["path"] as? String }
-            self.buildSelectors()
+            var seen = Set<String>()
+            self.infos = infos.filter { info in
+                guard let path = info["path"] as? String else { return false }
+                return seen.insert(path).inserted
+            }
+            self.files = self.infos.compactMap { $0["path"] as? String }
+            self.presetFormat = request
+            self.buildSelectors(reviewing: recovery?.formatRequests ?? review)
         }
     }
 
     // Match the quick navigation menu to the vertical order of the cards.
     static let categoryOrder = ["image", "document", "video", "audio", "geo", "config"]
 
-    func buildSelectors() {
+    func buildSelectors(reviewing review: [String: String] = [:]) {
         flushQualityPreferences()
         formats.arrangedSubviews.forEach { formats.removeArrangedSubview($0); $0.removeFromSuperview() }
         selectors.removeAll(); formatExplanations.removeAll(); qualityControls.removeAll()
@@ -580,29 +631,31 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         for info in infos where info["error"] is NSNull {
             groups[info["category"] as? String ?? "", default: []].append(info)
         }
-        rejectedPreset = nil
-        if let requested = presetFormat, !infos.allSatisfy({ $0["error"] is NSNull && ($0["targets"] as? [String] ?? []).contains(requested) }) {
-            rejectedPreset = requested; presetFormat = nil
-        }
+        pendingFormats = [:]
+        let remembered = preferences.dictionary(forKey: "formats") as? [String: String] ?? [:]
         let defaults = ["image": "png", "geo": "gpkg", "document": "docx", "audio": "flac", "video": "mp4", "config": "json"]
         for key in Self.categoryOrder {
             guard let items = groups[key], let initial = items.first?["targets"] as? [String] else { continue }
-            let common = initial.filter { target in items.allSatisfy { ($0["targets"] as? [String] ?? []).contains(target) } }
+            var allowed = Set(initial)
+            for item in items.dropFirst() {
+                allowed.formIntersection(item["targets"] as? [String] ?? [])
+            }
+            let common = initial.filter(allowed.contains)
             guard let group = FormatCatalog.groups.first(where: { $0.id == key }) else { continue }
             let image = uiSymbol(group.symbol, size: 14)
             let label = uiLabel("\(group.title) · \(items.count)", size: 13, weight: .medium)
             let popup = NSPopUpButton()
             popup.addItems(withTitles: common.map { $0 == "alac" ? "ALAC (.m4a)" : $0.uppercased() })
             for (index, format) in common.enumerated() { popup.item(at: index)?.representedObject = format }
-            let remembered = preferences.dictionary(forKey: "formats") as? [String: String] ?? [:]
-            let preferred = [presetFormat, draftTargets[key], remembered[key], defaults[key]]
-                .compactMap { $0 }.first { common.contains($0) }
+            let requested = presetFormat ?? review[key]
+            let preferred = [requested, draftTargets[key], remembered[key], defaults[key]]
+                .compactMap { $0 }.first { allowed.contains($0) }
             if let preferred, let index = common.firstIndex(of: preferred) { popup.selectItem(at: index) }
             popup.target = self; popup.action = #selector(formatChanged(_:))
             popup.setAccessibilityLabel(L("%@ output format", group.title))
             let heading = NSStackView(views: [image, label, NSView(), popup]); heading.spacing = 6
             let row = NSStackView(views: [heading])
-            row.orientation = .vertical; row.alignment = .leading; row.spacing = 8
+            row.orientation = .vertical; row.alignment = .leading; row.spacing = 6
             heading.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true
             popup.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.42).isActive = true
             let advice = uiLabel(FormatCatalog.advice(popup.selectedItem?.representedObject as? String ?? "", surround: items.contains { ($0["channels"] as? Int ?? 0) > 2 }), size: 13, color: .labelColor)
@@ -610,7 +663,7 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             row.addArrangedSubview(advice); advice.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true; formatExplanations[key] = advice
             if ["audio", "video", "image"].contains(key) {
                 let quality = CompressionControl(category: key, target: popup.selectedItem?.representedObject as? String ?? "", infos: items, preferences: preferences)
-                quality.estimateAction = { [weak self] in self?.estimateVideoSize($0) }
+                quality.estimateAction = { [weak self] in self?.estimateSize($0) }
                 quality.skipsMatchingFiles = skipSame.state == .on
                 quality.refresh()
                 row.addArrangedSubview(quality); quality.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true
@@ -630,6 +683,9 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             formats.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: formats.widthAnchor).isActive = true
             selectors[key] = popup
+            if let requested, !allowed.contains(requested) {
+                requireFormatChoice(key, unavailable: requested)
+            }
         }
         crs.isHidden = groups["geo"] == nil; crsLabel.isHidden = crs.isHidden
         updateFormatNavigation()
@@ -639,21 +695,20 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         summary.stringValue = ""
         refreshDestination()
         refreshQueue()
+        InterfaceMotion.snapScroll(formatsScroll, to: .zero)
         InterfaceMotion.reveal(formats)
     }
 
     @objc func convertFiles() {
         guard canConvert else { return }
+        let review: BatchReview
+        do { review = try BatchReview(files: files, infos: infos, formats: reviewedFormats) }
+        catch { status.stringValue = error.localizedDescription; return }
         resultURL = nil; resultURLs = []; lastSummary = ""
         reportURLs = []; publishedURLs = []; resultsHere = false
         reveal.isHidden = true; reportButton.isHidden = true
         syncLocationSelection()
-        var plan: [String: String] = [:]
-        for (key, popup) in selectors { plan[key] = popup.selectedItem?.representedObject as? String }
         rememberConversionOptions()
-        let planURL = FileManager.default.temporaryDirectory.appendingPathComponent("ultraconvert-plan-\(UUID().uuidString).json")
-        do { try JSONSerialization.data(withJSONObject: plan).write(to: planURL) }
-        catch { status.stringValue = error.localizedDescription; return }
         setBusy(true)
         resetOutcomes()
         showingPlan = false
@@ -663,49 +718,44 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         progress.isIndeterminate = true; progress.startAnimation(nil)
         status.stringValue = L("Converting…")
         summary.stringValue = L("You can cancel. Completed outputs will be kept.")
-        var args = ["--plan", planURL.path, "--jobs", String(jobs.indexOfSelectedItem + 1), "--progress"]
+        var args = ["--plan", review.planURL.path, "--review", review.reviewURL.path, "--compact-progress",
+                    "--jobs", String(jobs.indexOfSelectedItem + 1), "--progress"]
         args += here ? ["--here"] : ["--output", (outputURL ?? defaultFolder()).path]
         if skipSame.state == .on { args += ["--skip-same"] }
         if saveReports.state == .off { args.append("--no-report") }
         args += qualityArguments
         args += sourceCRSArguments
         launch(args + ["--"] + files) { code, output, error in
-            defer { self.loadPendingFiles() }
-            try? FileManager.default.removeItem(at: planURL)
+            defer { self.finishManualWork() }
+            review.remove()
             self.setBusy(false)
-            let lines = output.split(separator: "\n")
-            let final = lines.compactMap { line -> [String: Any]? in
-                guard let data = line.data(using: .utf8) else { return nil }
-                return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            }.last(where: { $0["event"] as? String == "complete" })
+            self.failedPaths = self.files.filter { self.outcomes[$0]?.failed == true }
+            self.flushOutcomeChanges()
             var reportWarning: String?
-            if let report = final {
-                self.resultURL = URL(fileURLWithPath: report["output"] as? String ?? "")
-                self.resultURLs = (report["outputs"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
-                self.reportURLs = (report["reports"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
-                self.publishedURLs = (report["result_files"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
+            if let report = output, report["event"] as? String == "complete" {
+                self.resultURL = (report["output"] as? String).flatMap { $0.isEmpty ? nil : URL(filePath: $0, directoryHint: .isDirectory) }
+                self.resultURLs = (report["outputs"] as? [String] ?? []).map { URL(filePath: $0, directoryHint: .inferFromPath) }
+                self.reportURLs = (report["reports"] as? [String] ?? []).map { URL(filePath: $0, directoryHint: .inferFromPath) }
+                self.publishedURLs = (report["result_files"] as? [String] ?? []).map { URL(filePath: $0, directoryHint: .inferFromPath) }
                 self.resultsHere = report["placement"] as? String == "here"
                 let totals = L("%ld converted, %ld skipped, %ld failed.", report["success"] as? Int ?? 0,
                                report["skipped"] as? Int ?? 0, report["failed"] as? Int ?? 0)
                     + (code == 130 ? " " + L("Cancelled.") : "")
                 self.status.stringValue = totals
-                let results = report["results"] as? [[String: Any]] ?? []
-                for item in results { self.updateOutcome(item) }
-                self.phase = ((report["failed"] as? Int ?? 0) > 0 || code == 130) ? .attention : .complete
-                self.failedPaths = results.filter { $0["success"] as? Bool != true }.compactMap { $0["path"] as? String }
-                self.flushOutcomeChanges()
-                let errors = results.compactMap { item -> String? in
-                    guard let error = item["error"] as? String else { return nil }
-                    return "\(item["name"] ?? "file"): \(error)"
-                }
+                let failures = report["failed"] as? Int ?? 0
+                self.phase = failures > 0 || code != 0 ? .attention : .complete
                 if (report["report_failures"] as? Int ?? 0) > 0 {
                     self.phase = .attention
                     self.summary.stringValue = L("Some reports could not be saved. Check each file in the queue. Completed outputs are safe.")
                     reportWarning = self.summary.stringValue
+                } else if self.outcomes.count != self.files.count || failures != self.failedPaths.count {
+                    self.phase = .attention
+                    self.summary.stringValue = L("Some file details are unavailable. Check completed outputs in Finder before trying again.")
+                    reportWarning = self.summary.stringValue
                 } else if self.reportURLs.isEmpty {
-                    self.summary.stringValue = errors.isEmpty ? L("Originals retained. No conversion report saved.") : L("Review errors in the queue. Retry Failed selects only those files. No conversion report saved.")
-                } else if !errors.isEmpty {
-                    self.summary.stringValue = (errors.count == 1 ? L("1 file needs attention.") : L("%ld files need attention.", errors.count))
+                    self.summary.stringValue = failures == 0 ? L("Originals retained. No conversion report saved.") : L("Review errors in the queue. Retry Failed selects only those files. No conversion report saved.")
+                } else if failures > 0 {
+                    self.summary.stringValue = (failures == 1 ? L("1 file needs attention.") : L("%ld files need attention.", failures))
                         + " " + L("Select a failed file and press Space for details, or open Report. Retry Failed loads those files for review.")
                 } else if self.publishedURLs.isEmpty {
                     self.summary.stringValue = L("No new files were created. Matching files stayed at their original locations; see Report for details.")
@@ -722,9 +772,16 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
                 self.progress.doubleValue = 1
                 if self.openAfter.state == .on && !self.publishedURLs.isEmpty { self.showResults() }
             } else {
+                // Keep links from completed file events even when the engine
+                // stops before the final summary. Never retry successful rows.
                 self.phase = .attention
-                self.status.stringValue = L("Conversion stopped (exit %ld).", Int(code))
-                self.summary.stringValue = String(error.suffix(1200))
+                self.publishedURLs = self.files.compactMap { self.outputBySource[$0] }
+                self.resultsHere = true
+                self.reveal.isHidden = self.publishedURLs.isEmpty
+                self.status.stringValue = code == 130 || code == 15 ? L("Cancelled.") : L("Conversion stopped (exit %ld).", Int(code))
+                self.summary.stringValue = error.isEmpty
+                    ? L("The batch stopped before the final summary. Check the queue before trying again.")
+                    : ResultMessages.localized(String(error.suffix(1200)))
             }
             self.refreshPresentation()
             self.announceBatchOutcome(reportWarning: reportWarning)
@@ -742,34 +799,33 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
             userInfo: [.announcement: batchAnnouncement(reportWarning: reportWarning), .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
+    #if ULTRACONVERT_INTERFACE_TESTS
     func handleEvents(_ chunk: Data) {
-        eventBuffer.append(chunk)
-        if eventBuffer.count > 8 * 1024 * 1024 { eventBuffer.removeAll(); return }
-        while let newline = eventBuffer.firstIndex(of: 10) {
-            let data = eventBuffer[..<newline]
-            eventBuffer.removeSubrange(...newline)
-            guard let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            if event["event"] as? String == "estimating", isEstimatingSize, cancel.isEnabled,
-               let sample = event["sample"] as? Int, let total = event["total"] as? Int,
-               (1...3).contains(total), (1...total).contains(sample) {
-                status.stringValue = L("Estimating size · sampling scene %ld of %ld…", sample, total)
-            }
-            if event["event"] as? String == "encoding", phase == .converting, cancel.isEnabled,
-               let fraction = event["fraction"] as? Double, fraction.isFinite, (0...0.99).contains(fraction) {
-                progress.stopAnimation(nil); progress.isIndeterminate = false
-                progress.doubleValue = max(progress.doubleValue, fraction)
-                status.stringValue = L("Encoding video/audio… %ld%%", Int(progress.doubleValue * 100))
-            }
-            if event["event"] as? String == "file", let completed = event["completed"] as? Int,
-               let total = event["total"] as? Int, (1...1000).contains(total), (1...total).contains(completed) {
-                progress.stopAnimation(nil); progress.isIndeterminate = false
-                progress.doubleValue = Double(completed) / Double(total)
-                let result = event["result"] as? [String: Any] ?? [:]
-                updateOutcome(result)
-                scheduleOutcomeRefresh()
-                if !busy || cancel.isEnabled {
-                    status.stringValue = L("%ld of %ld processed · %@", completed, total, result["name"] as? String ?? L("file"))
-                }
+        testMessages.read(chunk) { handleProgress($0) }
+    }
+    #endif
+
+    func handleProgress(_ event: [String: Any]) {
+        if event["event"] as? String == "estimating", isEstimatingSize, cancel.isEnabled,
+           let sample = event["sample"] as? Int, let total = event["total"] as? Int,
+           (1...3).contains(total), (1...total).contains(sample) {
+            status.stringValue = L("Estimating size · sampling scene %ld of %ld…", sample, total)
+        }
+        if event["event"] as? String == "encoding", phase == .converting, cancel.isEnabled,
+           let fraction = event["fraction"] as? Double, fraction.isFinite, (0...0.99).contains(fraction) {
+            progress.stopAnimation(nil); progress.isIndeterminate = false
+            progress.doubleValue = max(progress.doubleValue, fraction)
+            status.stringValue = L("Encoding video/audio… %ld%%", Int(progress.doubleValue * 100))
+        }
+        if event["event"] as? String == "file", let completed = event["completed"] as? Int,
+           let total = event["total"] as? Int, (1...1000).contains(total), (1...total).contains(completed) {
+            progress.stopAnimation(nil); progress.isIndeterminate = false
+            progress.doubleValue = Double(completed) / Double(total)
+            let result = event["result"] as? [String: Any] ?? [:]
+            updateOutcome(result)
+            scheduleOutcomeRefresh()
+            if !busy || cancel.isEnabled {
+                status.stringValue = L("%ld of %ld processed · %@", completed, total, result["name"] as? String ?? L("file"))
             }
         }
     }
@@ -779,23 +835,28 @@ final class ConverterApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSM
         if let error = item["error"] as? String { outcomes[path] = (error, true) }
         else if item["skipped"] as? Bool == true { outcomes[path] = (L("Skipped · already in target format"), false) }
         else if item["success"] as? Bool == true { outcomes[path] = (L("Converted to %@", (item["target"] as? String ?? "").uppercased()), false) }
-        if let output = item["output"] as? String, !output.isEmpty { outputBySource[path] = URL(fileURLWithPath: output) }
+        if let output = item["output"] as? String, !output.isEmpty { outputBySource[path] = URL(filePath: output, directoryHint: .inferFromPath) }
         if let row = rowByPath[path] { changedRows.insert(row) }
     }
 
-    @objc func cancelConversion() { process?.terminate(); status.stringValue = L("Cancelling…"); cancel.isEnabled = false }
+    @objc func cancelConversion() {
+        guard busy, cancel.isEnabled else { return }
+        if let process, process.isRunning { process.terminate() }
+        status.stringValue = L("Cancelling…")
+        cancel.isEnabled = false
+    }
     @objc func showResults() {
         guard !publishedURLs.isEmpty else { status.stringValue = L("No new outputs in this batch. Check the queue for skipped or failed files."); return }
-        if resultsHere && !publishedURLs.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(Array(publishedURLs.prefix(8))) }
-        else if resultURLs.count > 1 { NSWorkspace.shared.activateFileViewerSelecting(Array(resultURLs.prefix(8))) }
+        if resultsHere { revealInFinder(publishedURLs) }
+        else if resultURLs.count > 1 { revealInFinder(resultURLs) }
         else if let url = resultURL { NSWorkspace.shared.open(url) }
     }
-    // Closing a window or quitting must never silently discard a long encode.
-    // The Cancel button remains a direct action. A late sheet reply cannot
-    // cancel another job after the one that prompted it has finished.
-    private func confirmInterruption() {
+    // Cancel, Escape, Close and Quit all use the same safe default. A late
+    // reply cannot cancel another job after the original one has finished.
+    @objc func confirmInterruption() {
+        guard busy, cancel.isEnabled, window?.attachedSheet == nil else { return }
         guard phase == .converting else { cancelConversion(); return }
-        guard let window, cancellationPrompt == nil, window.attachedSheet == nil, cancel.isEnabled else { return }
+        guard let window, cancellationPrompt == nil else { return }
         let prompt = NSAlert()
         prompt.messageText = L("Cancel the current conversion?")
         prompt.informativeText = L("Completed files stay on disk. Cancelling discards work on unfinished files and leaves the converter open.")
@@ -852,7 +913,7 @@ final class LockedCapture: @unchecked Sendable {
     }
     func text() -> String {
         lock.lock(); defer { lock.unlock() }
-        return String(data: data, encoding: .utf8) ?? ""
+        return String(decoding: data, as: UTF8.self)
     }
 }
 

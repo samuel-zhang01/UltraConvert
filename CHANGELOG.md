@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.0 — 2026-12-29
+
+- Measure one image at a chosen quality before converting. Improve short-track audio estimates and video sampling. Cancel a measurement without creating a destination file.
+- Keep compatible Finder choices in mixed batches and ask for any missing formats. Retain the format review across queue changes and deferred update relaunches.
+- Search reports with ⌘F and jump to the next issue. Reveal results across up to eight folders and explain missing items. Confirm cancellation while converting.
+- Check the reviewed source and known geospatial companions again before publishing. Keep successful results available when another row changes. Preserve decomposed accents in output names.
+- Reduce repeated work on large batches and watched folders. Verify output sets and archives before moving originals. Improve cancellation and replacement handling.
+- Update the English and French guides with native screenshots and add a local end-to-end test for the Mac app and conversion engine.
+
 ## 2.1.0 — 2026-12-29
 
 - Align the four Getting Started topics with the converter, Finder, Folder Rules and Settings. Add keyboard navigation including French number-row shortcuts.

@@ -21,6 +21,12 @@ import structured
 
 
 class SecurityTests(unittest.TestCase):
+    def test_output_names_preserve_decomposed_letters_and_sanitize_separators(self):
+        self.assertEqual(guards.output_name("Cafe\u0301"), "Café")
+        self.assertEqual(guards.output_name("W\u0302o\u0303rld"), "Ŵõrld")
+        self.assertEqual(guards.output_name("../a:b/c"), "_a_b_c")
+        self.assertLessEqual(len(guards.output_name("あ" * 100).encode()), 80)
+
     def test_duplicate_plist_keys_never_discard_data(self):
         source = self.work / "nested.plist"
         output = self.work / "nested.json"

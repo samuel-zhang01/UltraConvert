@@ -41,13 +41,21 @@ L’app suit les préférences de macOS. Pour utiliser le français uniquement d
 
 ## Ajuster la qualité et la taille
 
-Pour un MP3, activez **Qualité personnalisée** et déplacez le curseur. L’estimation dépend de la durée et du débit audio. Pour une seule vidéo compatible, cliquez sur **Estimer la taille…** puis sur **Réestimer…** après chaque réglage. La taille réelle dépend des scènes. Pour les images, aucune estimation ne s’affiche.
+Choisissez un format de sortie compatible et activez **Qualité personnalisée**. Pour recompresser un fichier dans le même format, décochez **Ignorer les fichiers déjà au format choisi** dans **Options du lot**.
+
+- **Audio** · Pour un MP3, déplacez le curseur. L’estimation dépend de la durée et du débit audio.
+- **Vidéo** · Pour une seule vidéo compatible, cliquez sur **Estimer la taille…** puis sur **Réestimer…** après chaque réglage. La taille réelle dépend des scènes.
+- **Image** · Pour une image au format de sortie JPEG, WebP, AVIF ou HEIC, cliquez sur **Estimer la taille…**. L’app mesure une copie temporaire puis la supprime. Après avoir déplacé le curseur, cliquez sur **Réestimer…**. Aucun fichier n’est ajouté à la destination pendant l’estimation.
+
+![Estimation de 180 octets pour la conversion de Colour.png en WebP avec une qualité de 75](images/image-estimate-fr.png)
 
 ## Depuis le Finder
 
 Faites un clic secondaire sur les fichiers, puis choisissez **Services → Convertir ici avec UltraConvert — Choisir le format…**. Choisissez la catégorie et le format, puis cliquez sur **Vérifier la conversion**. L’app vérifie la compatibilité. Vous pouvez encore modifier vos choix avant de cliquer sur **Convertir**.
 
 <p align="center"><img width="600" src="images/finder-picker-fr.png" alt="Sélection du format MP4 dans la catégorie Vidéo"></p>
+
+Si vous choisissez MP3 pour un enregistrement et une photo, l’app conserve le MP3 pour l’audio. Ouvrez **Vérifier les formats**, choisissez **Images → Choisir…** et sélectionnez WebP. Validez un format pour chaque catégorie avant de lancer la conversion.
 
 Les deux actions rapides gardent leurs noms anglais. **Convert Here with UltraConvert** place les résultats à côté des originaux. **Convert to Destination with UltraConvert** utilise le dossier par défaut.
 
@@ -69,6 +77,8 @@ Fermer la fenêtre laisse les règles actives. Quitter l’app arrête la survei
 
 - Si tous les fichiers sont déjà au format choisi, changez de format ou désactivez **Ignorer les fichiers déjà au format choisi** dans **Options du lot** (⌘B).
 - En cas d’échec, sélectionnez la ligne et appuyez sur la barre d’espace pour lire le détail. Cliquez sur **Réessayer** pour vérifier les fichiers en échec avant de relancer la conversion.
+- Si un fichier ou un fichier associé a changé, vérifiez sa version actuelle et sélectionnez-le à nouveau.
+- Si vous avez enregistré un **Rapport**, cliquez sur **Voir le problème** pour un seul échec ou sur **Problème suivant** pour passer d’un échec à l’autre. Utilisez **⌘F** pour rechercher un nom de fichier. Appuyez sur **Échap** pour fermer la recherche, puis à nouveau pour fermer le rapport. [Voir le rapport](images/report-issues-fr.png)
 - Les rapports peuvent contenir des chemins locaux. Désactivez **Enregistrer un rapport de conversion** dans **Options du lot** si vous préférez. Certains diagnostics techniques et des entrées d’historique antérieures peuvent rester en anglais.
 - Si un outil manque, choisissez **Aide → Vérifier la configuration…**. [Installation et réparation](INSTALL.md#repair-the-conversion-tools)
 

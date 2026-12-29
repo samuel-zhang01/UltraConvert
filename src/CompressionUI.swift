@@ -38,7 +38,8 @@ enum CompressionQuality {
         let size = ByteCountFormatter.string(fromByteCount: Int64(min(original, Double(Int64.max / 2))), countStyle: .file)
         let change = (bytes / original - 1) * 100
         guard change.isFinite else { return "" }
-        let percent = abs(change).formatted(.number.precision(.fractionLength(0)))
+        // A nonempty file cannot be 100% smaller than its source.
+        let percent = min(change < 0 ? 99 : .infinity, abs(change)).formatted(.number.precision(.fractionLength(0)))
         let relation = abs(change) < 1 ? L("about the same size")
             : (change < 0 ? L("about %@%% smaller", percent) : L("about %@%% larger", percent))
         return count == 1 ? L("Source: %@ · %@.", size, relation) : L("Sources: %@ · %@.", size, relation)
@@ -101,13 +102,14 @@ final class CompressionControl: NSView {
     var estimateKey: EstimateKey? {
         guard let quality, conversionInfos.count == 1, let info = conversionInfos.first else { return nil }
         return EstimateKey(path: info["path"] as? String, fingerprint: info["fingerprint"] as? [Int64],
-                           duration: info["duration"] as? Double, size: info["size_bytes"] as? Int64,
+                           duration: info["duration"] as? Double, size: (info["size_bytes"] as? NSNumber)?.int64Value,
                            target: target, quality: quality)
     }
     var canSample: Bool {
-        guard category == "video", CompressionQuality.video.contains(target), conversionInfos.count == 1,
-              CompressionQuality.total("duration", infos: conversionInfos) != nil else { return false }
-        return quality != nil && estimateAction != nil
+        guard quality != nil, estimateAction != nil, conversionInfos.count == 1 else { return false }
+        if category == "image" { return CompressionQuality.images.contains(target) }
+        return category == "video" && CompressionQuality.video.contains(target)
+            && CompressionQuality.total("duration", infos: conversionInfos) != nil
     }
     var quality: Int? { !custom.isHidden && custom.state == .on ? Int(slider.doubleValue.rounded()) : nil }
 
@@ -128,8 +130,11 @@ final class CompressionControl: NSView {
         slider.widthAnchor.constraint(equalTo: adjustment.widthAnchor).isActive = true
         ends.widthAnchor.constraint(equalTo: adjustment.widthAnchor).isActive = true
         sampleButton.target = self; sampleButton.action = #selector(requestEstimate)
-        sampleButton.toolTip = L("Encode short temporary samples to estimate the size at this quality.")
-        let stack = NSStackView(views: [skipNotice, header, adjustment, sampleButton, estimate]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8
+        sampleButton.toolTip = category == "image"
+            ? L("Encode a temporary copy at this quality, measure it, then discard it.")
+            : L("Encode short temporary samples to estimate the size at this quality.")
+        sampleButton.setAccessibilityHelp(sampleButton.toolTip)
+        let stack = NSStackView(views: [skipNotice, header, adjustment, sampleButton, estimate]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 5
         pin(stack, in: self, inset: 0)
         for view in [skipNotice, header, adjustment, estimate] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         estimate.isSelectable = true
@@ -222,9 +227,12 @@ final class CompressionControl: NSView {
         }
         slider.setAccessibilityValueDescription(valueLabel.stringValue)
         estimate.isHidden = !supported || custom.state == .off
-        let videoEstimate = canSample
-        sampleButton.isHidden = estimate.isHidden || !videoEstimate
+        let showSample = canSample
+        sampleButton.isHidden = estimate.isHidden || !showSample
         sampleButton.title = sampleResult == nil ? L("Estimate Size…") : L("Estimate Again…")
+        if showSample {
+            sampleButton.setAccessibilityLabel(L("%@ (%@)", sampleButton.title, target.uppercased()))
+        }
         estimate.toolTip = nil
         guard supported, let quality else { showEstimate(""); return }
         guard !active.isEmpty || infos.isEmpty else {
@@ -235,7 +243,10 @@ final class CompressionControl: NSView {
             // Aggregate only when the selected inputs or skip policy change,
             // so a continuous slider drag stays constant-time for large batches.
             if audioTotals == nil {
-                audioTotals = (CompressionQuality.total("duration", infos: active),
+                // Videos can have a much shorter audio stream. Unknown audio
+                // timing must never silently fall back to the video duration.
+                let timing = category == "video" ? "audio_duration" : "duration"
+                audioTotals = (CompressionQuality.total(timing, infos: active),
                                CompressionQuality.total("size_bytes", infos: active))
             }
             if let duration = audioTotals?.duration,
@@ -250,15 +261,20 @@ final class CompressionControl: NSView {
             } else {
                 showEstimate(L("%ld kb/s target. Size estimate needs a known duration; actual size varies. Custom audio uses 48 kHz.", bitrate))
             }
-        } else if videoEstimate {
+        } else if showSample {
             if let sampleResult, sampleResult.key == estimateKey {
                 showEstimate(sampleResult.text)
                 estimate.toolTip = sampleDiagnostic
             } else {
-                showEstimate(sampleResult == nil
-                    ? L("Estimate Size samples up to 12 seconds of video. Your original stays unchanged.")
-                    : L("Settings or source changed. Estimate again for this selection."))
+                let hint = category == "image"
+                    ? L("Estimate Size measures a temporary copy. Your original stays unchanged.")
+                    : L("Estimate Size samples up to 12 seconds of video. Your original stays unchanged.")
+                showEstimate(sampleResult == nil ? hint : L("Settings or source changed. Estimate again for this selection."))
             }
+        } else if active.count > 1 && (category == "image" || category == "video") {
+            showEstimate(category == "image"
+                ? L("To estimate size, load one image at a time. Quality applies to all images in this group.")
+                : L("To estimate size, load one video at a time. Quality applies to all videos in this group."))
         } else if CompressionQuality.video.contains(target), active.count == 1 {
             showEstimate(L("Size estimate unavailable: this video’s duration could not be read. You can still try converting it."))
         } else {
@@ -293,49 +309,83 @@ final class CompressionControl: NSView {
     }
 }
 
+extension CompressionControl.EstimateKey {
+    var arguments: [String]? {
+        guard let path, !path.isEmpty, (1...100).contains(quality) else { return nil }
+        let mode: String
+        if CompressionQuality.images.contains(target) { mode = "--estimate-image-size" }
+        else if CompressionQuality.video.contains(target) { mode = "--estimate-video-size" }
+        else { return nil }
+        var args = [mode, "--progress", "--to", target, "--quality", String(quality)]
+        if let fingerprint {
+            guard fingerprint.count == 4 else { return nil }
+            args.append("--source-fingerprint=" + fingerprint.map(String.init).joined(separator: ":"))
+        }
+        return args + ["--", path]
+    }
+
+    func estimateText(_ result: [String: Any]) -> String? {
+        guard let bytes = result["estimated_bytes"] as? NSNumber, CFGetTypeID(bytes) != CFBooleanGetTypeID(),
+              bytes.doubleValue.isFinite, bytes.int64Value > 0, bytes.doubleValue < Double(Int64.max) else { return nil }
+        let amount = ByteCountFormatter.string(fromByteCount: bytes.int64Value, countStyle: .file)
+        let comparison = CompressionQuality.sourceComparison(bytes: bytes.doubleValue, original: size.map(Double.init), count: 1)
+        let headline = L("Estimated %@ size ≈ %@", target.uppercased(), amount)
+        let detail: String
+        if CompressionQuality.images.contains(target) {
+            guard let count = result["output_count"] as? NSNumber, CFGetTypeID(count) != CFBooleanGetTypeID(),
+                  let files = count as? Int, files > 0 else { return nil }
+            detail = files == 1 ? L("Measured a temporary copy. No file saved.")
+                                : L("Total for %ld images. No files saved.", files)
+        } else {
+            guard let seconds = CompressionQuality.total("sample_seconds", infos: [result]) else { return nil }
+            detail = L("Sampled %@ s. Actual size may vary.", seconds.formatted(.number.precision(.fractionLength(0...1))))
+        }
+        return [headline, comparison, detail].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+}
+
 extension ConverterApp {
-    func estimateVideoSize(_ control: CompressionControl) {
-        guard !busy, control.canSample, let key = control.estimateKey, let quality = control.quality,
-              let path = control.conversionInfos.first?["path"] as? String else { return }
-        let target = control.target
-        let sourceInfos = control.conversionInfos
+    func estimateSize(_ control: CompressionControl) {
+        guard !busy, control.canSample, let key = control.estimateKey, let args = key.arguments else { return }
         let previousStatus = status.stringValue
         let previousProgress = progress.doubleValue
         isEstimatingSize = true
         setBusy(true)
         progress.doubleValue = 0
         progress.isIndeterminate = true; progress.startAnimation(nil)
-        status.stringValue = L("Estimating size from short video samples…")
-        launch(["--estimate-video-size", "--progress", "--to", target, "--quality", String(quality), "--", path]) { code, output, error in
-            let result = output.split(separator: "\n").last.flatMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
+        status.stringValue = control.category == "image" ? L("Measuring a temporary image…") : L("Estimating size from short video samples…")
+        launch(args) { code, result, error in
+            defer {
+                self.status.stringValue = previousStatus
+                self.progress.doubleValue = previousProgress
+                self.isEstimatingSize = false
+                self.setBusy(false)
+                self.finishManualWork()
+            }
+            guard control.estimateKey == key else { return }
             let text: String
             var diagnostic: String?
-            if code == 0, let bytes = result?["estimated_bytes"] as? Double, bytes.isFinite, bytes > 0,
-               let seconds = result?["sample_seconds"] as? Double, seconds.isFinite, seconds > 0 {
-                let amount = ByteCountFormatter.string(fromByteCount: Int64(min(bytes, Double(Int64.max / 2))), countStyle: .file)
-                let comparison = CompressionQuality.sourceComparison(bytes: bytes, infos: sourceInfos)
-                let headline = L("Estimated %@ size ≈ %@", target.uppercased(), amount)
-                let detail = L("Sampled %@ s. Actual size may vary.", seconds.formatted(.number.precision(.fractionLength(0...1))))
-                text = [headline, comparison, detail].filter { !$0.isEmpty }.joined(separator: "\n")
-            } else if code == 130 {
+            if code == 0, let result, let measured = key.estimateText(result) {
+                text = measured
+            } else if code == 130 || code == 15 || !self.cancel.isEnabled {
                 text = L("Size estimate cancelled. You can try again.")
             } else {
                 let detail = (result?["error"] as? String).map(ResultMessages.localized)
-                    ?? (error.isEmpty ? L("The video could not be sampled.") : error)
+                    ?? (error.isEmpty ? L("The file could not be measured.") : error)
                 let excerpt = String(detail.prefix(240))
                 if detail != excerpt { diagnostic = detail }
-                text = L("Size estimate unavailable. %@\nYou can still try converting the file.", excerpt + (diagnostic == nil ? "" : "…"))
+                text = L("Size estimate unavailable. %@", excerpt + (diagnostic == nil ? "" : "…"))
             }
             control.sampleResult = (key, text)
             control.sampleDiagnostic = diagnostic
             control.refresh()
             control.revealEstimate()
             InterfaceMotion.reveal(control.estimate)
-            self.status.stringValue = previousStatus
-            self.progress.doubleValue = previousProgress
-            self.isEstimatingSize = false
-            self.setBusy(false)
-            self.loadPendingFiles()
+            if let window = self.window, window.isKeyWindow && self.pendingFiles.isEmpty {
+                let message = text.components(separatedBy: "\n").first ?? text
+                NSAccessibility.post(element: window, notification: .announcementRequested,
+                    userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+            }
         }
     }
 

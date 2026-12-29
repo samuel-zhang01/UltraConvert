@@ -64,7 +64,24 @@ Open **Help → Getting Started…** any time. Press **⌘1–4** to switch topi
 
 </details>
 
-**Need a smaller file?** With a supported format, turn on **Custom quality**. Audio estimates change as you drag. For a single video, click **Estimate Size…** to sample it, then **Estimate Again…** after an adjustment. Actual size varies with the content. Images have no size forecast. [How quality works](docs/USAGE.md#quality-and-estimated-sizes)
+## Check the size before converting
+
+Pick a supported output such as WebP, MP3 or MP4 and turn on **Custom quality**. Move the slider toward **Smaller file** or **Higher quality**. Try it with just [Colour.png](examples/Colour.png) set to WebP.
+
+| What you’re converting | How to check the size |
+| --- | --- |
+| Audio | Drag the slider. The estimate uses the track duration and target bitrate. |
+| One image | Click **Estimate Size…** to measure a temporary copy. |
+| One video | Click **Estimate Size…** to sample up to 12 seconds. The full video can differ. |
+
+After changing image or video quality, click **Estimate Again…**. The estimate leaves the destination untouched. To recompress a file in the same format, turn off **Skip files already in target format** under **Batch options**. [Supported formats and limits](docs/USAGE.md#quality-and-estimated-sizes)
+
+<details>
+<summary>See a WebP estimate at quality 75</summary>
+
+![WebP at quality 75, with a measured estimate of 180 bytes for the 510-byte sample](docs/images/image-estimate.png)
+
+</details>
 
 ## Convert from Finder
 
@@ -77,6 +94,8 @@ Select files, right-click and choose **Services → Convert Here with UltraConve
 | Save beside each original | Quick Actions → Convert Here with UltraConvert |
 | Use your saved folder | Quick Actions → Convert to Destination with UltraConvert |
 | Start with MP3 selected | Services → Convert to MP3 with UltraConvert |
+
+**Picked MP3 for a recording and a photo?** The recording keeps MP3. Open **Review formats**, jump to **Images** and choose an image format. **Convert** becomes available once every group has a compatible choice. [See the mixed selection](docs/USAGE.md#when-a-format-doesnt-fit)
 
 Missing a shortcut? Open **Settings → Finder** in UltraConvert. Use **Install or Repair** for Quick Actions or **Refresh Shortcuts** for Services. Then [enable the shortcuts in System Settings](docs/USAGE.md#enable-the-finder-actions).
 
@@ -107,7 +126,8 @@ The interface follows your Mac’s language. [Switch UltraConvert to French](doc
 | What happened | What to try |
 | --- | --- |
 | Convert is unavailable | Review each category. If all files match the target, pick another format or turn off **Skip files already in target format** in **Batch options**. |
-| A file failed | Select its row and press **Space** for details. **Retry Failed** loads just the failed files for review. |
+| A file failed | Select the file and press **Space**. In a saved **Report**, click **Show Issue** for one problem or **Next Issue** for several. **Retry Failed** reloads just the failed files. |
+| A file changed after I added it | Check the current file and any companion files. Select them again before converting. |
 | A conversion tool is missing | Run **Help → Check Setup…** and follow the [repair steps](docs/INSTALL.md#repair-the-conversion-tools). |
 | You can’t find an output | Click **Show Results**. [Check the destination and companion files](docs/USAGE.md#choose-where-results-go). |
 

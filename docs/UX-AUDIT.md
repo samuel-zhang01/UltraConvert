@@ -1,3 +1,24 @@
+# UltraConvert 2.2.0 interface review
+
+Independent reviewers checked the converter, queue recovery, reporting and the English and French guides against a 9.5/10 release target. These are heuristic ratings for the reviewed paths. They describe what reviewers could verify from the source, AppKit tests and captured windows. They do not predict first-time user success.
+
+| Area | Final rating | What the reviewer checked |
+| --- | ---: | --- |
+| Mixed batches | 9.7 | [Keep compatible choices](images/review-formats.png), show where a new format is required and jump to any of six categories |
+| Size and layout | 9.6 | [Image estimates](images/image-estimate.png), video samples and visible controls at 760 × 570 in English and French |
+| Reports | 9.5 | [Jump to a problem](images/report-issues.png), find text and dismiss search before closing the window |
+| Keyboard and accessibility | 9.5 | Focus, shortcuts and accessibility labels for the controls reviewed |
+| Review and recovery | 9.6 | Changes during conversion, queued work, immediate cancellation, Finder requests, deferred update state and map companions |
+| Getting Started and illustrated guides | 9.7 | Install choices, sample files, changing quality, same-format compression, one or several failures and report settings |
+| Localized guidance | EN 9.7 · FR 9.6 | Matching menu names, measurements, instructions and localized screenshots |
+| Release notes | 9.6 | Limits, examples and first-install versus upgrade instructions |
+
+The interface reviewer gave the combined interaction pass **9.6/10**. The reliability reviewer raised the score from 8.8 to 9.6 after reproducing and retesting the fixes. The illustrated guide improved from 9.2 to 9.7, and the French guidance from 9.1 to 9.6.
+
+In an active window, ⌘F opened search, Next Issue selected the next failure, the first Escape hid search and the second closed the report. Pressing Return in the conversion cancellation sheet kept the job running. The [local tests](local-ci.md) also check reinspection after adding, removing or replacing companion files. The app compares file metadata and cannot lock out changes by other programs.
+
+The review used Apple Silicon. It did not include a physical French keyboard, a spoken VoiceOver walkthrough, Intel hardware or a moderated user study.
+
 # UltraConvert 2.1.0 interface review
 
 Four independent reviewers graded the app, onboarding, localization and illustrated guides. Each reviewed changes against the same criteria it had used on the previous pass. The release goal was at least 9.5 out of 10 in each area. These are heuristic judgements based on the code, local tests and captured native windows. They do not measure real novice task success.

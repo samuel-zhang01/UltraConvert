@@ -182,6 +182,34 @@ class CompressionPolicyTests(unittest.TestCase):
                 self.assertEqual(commands[0][commands[0].index(key) + 1], value)
         self.assertEqual(convert.AUDIO, audio_before)
 
+    def test_extraction_duration_only_uses_the_first_audio_track(self):
+        stream = {"codec_type": "audio"}
+        media = {
+            "format": {"duration": "30", "format_name": "mov,mp4,m4a,3gp,3g2,mj2"},
+            "streams": [
+                {"codec_type": "video", "duration": "30"},
+                stream,
+                {"codec_type": "audio", "duration": "25"},
+            ],
+        }
+        self.assertIsNone(compression.primary_audio_seconds({"streams": media["streams"][:1]}))
+        self.assertIsNone(compression.primary_audio_seconds(media))
+        for bad in ("nan", "inf", -1, True, 32, "N/A", []):
+            stream["duration"] = bad
+            self.assertIsNone(compression.primary_audio_seconds(media))
+        stream["duration"] = "2.125"
+        self.assertEqual(compression.primary_audio_seconds(media), 2.125)
+        # Missing stream timing in an unrelated container must not let a tag
+        # override the mapped track's duration.
+        del stream["duration"]
+        stream.update(start_time="3.5", tags={"DURATION": "00:00:09.250000000"})
+        self.assertIsNone(compression.primary_audio_seconds(media))
+        media["format"]["format_name"] = "matroska,webm"
+        self.assertEqual(compression.primary_audio_seconds(media), 5.75)
+        for bad in ("N/A", "0:01:00", "00:61:30", "00:00:01", "00:00:99", "00:00:09e2", None):
+            stream["tags"]["DURATION"] = bad
+            self.assertIsNone(compression.primary_audio_seconds(media))
+
 
 class EstimateFailureTests(unittest.TestCase):
     def setUp(self):
@@ -221,7 +249,13 @@ class EstimateFailureTests(unittest.TestCase):
             encode.assert_not_called()
 
     def test_failure_cancellation_and_changed_source_remove_all_samples(self):
-        for scenario in ("timeout", "invalid-duration", "cancel", "changed-source"):
+        for scenario in (
+            "timeout",
+            "invalid-duration",
+            "incomplete-picture",
+            "cancel",
+            "changed-source",
+        ):
             with self.subTest(scenario=scenario):
                 stages = []
 
@@ -246,6 +280,14 @@ class EstimateFailureTests(unittest.TestCase):
                         convert.CANCEL.set()
                     if scenario == "changed-source":
                         source.write_bytes(b"source was replaced")
+                    if scenario == "incomplete-picture":
+                        return [], {
+                            "format": {"duration": 4},
+                            "streams": [
+                                {"codec_type": "video", "duration": 1},
+                                {"codec_type": "audio", "duration": 4},
+                            ],
+                        }
                     return [], {
                         "format": {"duration": 0.1 if scenario == "invalid-duration" else 4.0}
                     }
@@ -258,6 +300,88 @@ class EstimateFailureTests(unittest.TestCase):
                 self.assertTrue(stages)
                 self.assertTrue(all(not stage.exists() for stage in stages))
                 convert.CANCEL.clear()
+
+    def test_image_estimate_rejects_inapplicable_requests_before_encoding(self):
+        image = {**self.info, "format": "png", "category": "image"}
+        with patch.object(convert, "image_convert") as encode:
+            for info, target, quality in (
+                (self.info, "jpg", 50),
+                (image, "png", 50),
+                (image, "jpg", None),
+                (image, "heic", 0),
+                (image, "avif", 101),
+                (image, "jpeg", True),
+                ({**image, "error": "damaged image"}, "webp", 75),
+            ):
+                with self.subTest(target=target, quality=quality), self.assertRaises(ValueError):
+                    convert.estimate_image(info, target, quality)
+            self.source.write_bytes(b"replacement")
+            with self.assertRaisesRegex(ValueError, "source changed"):
+                convert.estimate_image(image, "jpg", 60)
+            encode.assert_not_called()
+
+    def test_replaced_file_is_rejected_before_reading_or_decoding(self):
+        fingerprint = ":".join(map(str, self.info["fingerprint"]))
+        self.source.write_bytes(b"replacement")
+        with patch.object(Path, "open") as read, patch.object(convert, "run") as engine:
+            result = convert.inspect(self.source, expected_fingerprint=fingerprint)
+        self.assertIn("source changed", result["error"])
+        read.assert_not_called()
+        engine.assert_not_called()
+
+    def test_image_estimate_cleans_up_on_failure_or_change(self):
+        for scenario, error in (
+            ("timeout", TimeoutError),
+            ("empty", ValueError),
+            ("missing", ValueError),
+            ("cancel", InterruptedError),
+            ("changed", ValueError),
+        ):
+            with self.subTest(scenario=scenario):
+                image = {**self.info, "format": "png", "category": "image"}
+                stages = []
+
+                def encode(
+                    source, fmt, dest, target, stage, execute, quality, case=scenario, stages=stages
+                ):
+                    stages.append(stage)
+                    if case != "missing":
+                        dest.write_bytes(b"" if case == "empty" else b"partial result")
+                    if case == "timeout":
+                        execute(["magick", "identify", dest])
+                    if case == "cancel":
+                        convert.CANCEL.set()
+                    if case == "changed":
+                        source.write_bytes(b"changed during estimate")
+
+                with (
+                    patch.object(convert, "image_convert", side_effect=encode),
+                    patch.object(convert, "run", side_effect=TimeoutError()) as run,
+                    self.assertRaises(error),
+                ):
+                    convert.estimate_image(image, "webp", 75)
+                if scenario == "timeout":
+                    self.assertTrue(0 < run.call_args.kwargs["timeout"] <= 30)
+                self.assertEqual(len(stages), 1)
+                self.assertFalse(stages[0].exists())
+                convert.CANCEL.clear()
+
+    def test_image_estimate_has_one_deadline_for_the_encoder_and_validators(self):
+        image = {**self.info, "format": "png", "category": "image"}
+
+        def fake_encode(source, fmt, dest, target, stage, execute, quality):
+            execute(["magick", source, dest])
+            execute(["magick", "identify", dest])
+            execute(["magick", "identify", dest])
+
+        with (
+            patch.object(convert, "image_convert", side_effect=fake_encode),
+            patch.object(convert.time, "monotonic", side_effect=[10, 10, 38.5, 40]),
+            patch.object(convert, "run") as run,
+            self.assertRaisesRegex(TimeoutError, "Image size estimate timed out"),
+        ):
+            convert.estimate_image(image, "jpg", 75)
+        self.assertEqual([call.kwargs["timeout"] for call in run.call_args_list], [30, 1.5])
 
 
 class RealCompressionTests(unittest.TestCase):
@@ -413,6 +537,94 @@ class RealCompressionTests(unittest.TestCase):
         )
         self.assertEqual(hashlib.sha256(mislabeled.read_bytes()).hexdigest(), digest)
 
+    def test_short_avi_and_flv_estimates_retain_the_first_keyframe(self):
+        for fmt in ("avi", "flv"):
+            with self.subTest(fmt=fmt):
+                path = self.work / f"short.{fmt}"
+                convert.run(["ffmpeg", "-v", "error", "-i", self.video, "-c", "copy", path])
+                self.infos[path] = convert.inspect(path)
+                estimate = convert.estimate_video(self.infos[path], "mp4", 75)
+                actual, _, _ = self.encode(path, "mp4", 75)
+                self.assertEqual(estimate["estimated_bytes"], actual.stat().st_size)
+
+    def test_long_mislabeled_transport_stream_estimates_between_keyframes(self):
+        path = self.work / "long-transport.mkv"
+        convert.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=160x128:rate=25:duration=30",
+                "-f",
+                "lavfi",
+                "-i",
+                "anoisesrc=sample_rate=48000:duration=30:seed=42",
+                "-c:v",
+                "libx264",
+                "-g",
+                "250",
+                "-c:a",
+                "aac",
+                "-ac",
+                "2",
+                "-f",
+                "mpegts",
+                path,
+            ]
+        )
+        info = self.infos[path] = convert.inspect(path)
+        self.assertEqual(info["format"], "ts")
+        with patch.object(convert, "probe", wraps=convert.probe) as probe:
+            estimate = convert.estimate_video(info, "mp4", 75)
+            self.assertEqual(probe.call_count, 3)
+        actual, _, _ = self.encode(path, "mp4", 75)
+        self.assertAlmostEqual(estimate["sample_seconds"], 12, delta=0.2)
+        self.assertAlmostEqual(
+            estimate["estimated_bytes"], actual.stat().st_size, delta=actual.stat().st_size * 0.12
+        )
+
+    def test_audio_estimate_tracks_extracted_audio_instead_of_the_video_length(self):
+        for fmt in ("mp4", "mkv"):
+            with self.subTest(fmt=fmt):
+                path = self.work / f"offset.{fmt}"
+                convert.run(
+                    [
+                        "ffmpeg",
+                        "-v",
+                        "error",
+                        "-i",
+                        self.video,
+                        "-itsoffset",
+                        "0.5",
+                        "-t",
+                        "0.8",
+                        "-i",
+                        self.audio,
+                        "-map",
+                        "0:v:0",
+                        "-map",
+                        "1:a:0",
+                        "-map",
+                        "0:a:0",
+                        "-c:v",
+                        "copy",
+                        "-c:a",
+                        "aac",
+                        path,
+                    ]
+                )
+                with patch.object(convert, "probe", wraps=convert.probe) as probe:
+                    info = self.infos[path] = convert.inspect(path)
+                    self.assertEqual(probe.call_count, 1)
+                self.assertAlmostEqual(info["duration"], 2, delta=0.05)
+                self.assertAlmostEqual(info["audio_duration"], 0.8, delta=0.05)
+                actual, _, _ = self.encode(path, "mp3", 75)
+                expected = info["audio_duration"] * compression.audio_bitrate("mp3", 75) * 125
+                self.assertAlmostEqual(actual.stat().st_size, expected, delta=expected * 0.15)
+
     def test_live_ffmpeg_progress_reports_encoded_time_before_exit(self):
         observed = []
         convert.run(
@@ -458,6 +670,7 @@ class RealCompressionTests(unittest.TestCase):
             ]
         )
         original = hashlib.sha256(source.read_bytes()).hexdigest()
+        self.assertIsNone(convert.inspect(source)["audio_duration"])
         command = [
             sys.executable,
             ROOT / "src/convert.py",
@@ -487,6 +700,95 @@ class RealCompressionTests(unittest.TestCase):
                 self.assertGreater(high.stat().st_size, low.stat().st_size)
                 for info in (low_info, high_info):
                     self.assertEqual((info["width"], info["height"]), (512, 384))
+
+    def test_image_estimates_match_real_exports_and_size_only_mode_saves_nothing(self):
+        before = set(self.work.iterdir())
+        estimates = {}
+        for target in sorted(compression.IMAGE_TARGETS):
+            estimates[target] = convert.estimate_image(self.infos[self.image], target, 75)
+            self.assertEqual(set(self.work.iterdir()), before)
+        for target, measured in estimates.items():
+            with self.subTest(target=target):
+                actual, _, _ = self.encode(self.image, target, 75)
+                self.assertEqual(measured["output_count"], 1)
+                self.assertAlmostEqual(
+                    measured["estimated_bytes"],
+                    actual.stat().st_size,
+                    delta=actual.stat().st_size * 0.01,
+                )
+
+    def test_image_estimate_cli_totals_numbered_outputs_and_supports_path_syntax(self):
+        source = self.work / "collection [é] 100%.tiff"
+        fixture = self.work / "two-pages.tiff"
+        convert.run(["magick", self.image, self.image, fixture])
+        fixture.rename(source)
+        original = hashlib.sha256(source.read_bytes()).digest()
+        info = convert.inspect(source)
+        fingerprint = ":".join(map(str, info["fingerprint"]))
+        output = self.work / "must-not-be-created"
+        result = subprocess.check_output(
+            [
+                sys.executable,
+                ROOT / "src/convert.py",
+                "--estimate-image-size",
+                "--progress",
+                "--to",
+                "jpg",
+                "--quality",
+                "90",
+                f"--source-fingerprint={fingerprint}",
+                "--output",
+                output,
+                "--",
+                source,
+            ],
+            text=True,
+        )
+        estimate = json.loads(result)
+        self.assertFalse(output.exists())
+        self.assertEqual(hashlib.sha256(source.read_bytes()).digest(), original)
+        output.mkdir()
+        converted = convert.convert_one(info, "jpg", output, 0, quality=90)
+        self.assertTrue(converted["success"], converted["error"])
+        actual = list(Path(converted["output"]).glob("*.jpg"))
+        self.assertEqual(len(actual), 2)
+        self.assertEqual(
+            estimate, {"estimated_bytes": sum(p.stat().st_size for p in actual), "output_count": 2}
+        )
+
+    def test_both_estimate_modes_reject_stale_inspections_and_ambiguous_arguments(self):
+        for source, mode, target in (
+            (self.image, "--estimate-image-size", "webp"),
+            (self.video, "--estimate-video-size", "mp4"),
+        ):
+            with self.subTest(mode=mode):
+                fingerprint = self.infos[source]["fingerprint"].copy()
+                fingerprint[-1] += 1
+                command = [
+                    sys.executable,
+                    ROOT / "src/convert.py",
+                    mode,
+                    "--to",
+                    target,
+                    "--quality",
+                    "75",
+                ]
+                stale = subprocess.run(
+                    [
+                        *command,
+                        "--source-fingerprint",
+                        ":".join(map(str, fingerprint)),
+                        "--",
+                        source,
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(stale.returncode, 1)
+                self.assertIn("source changed", json.loads(stale.stdout)["error"])
+                for invalid in (["--inspect", "--", source], ["--", source, source]):
+                    bad = subprocess.run([*command, *invalid], capture_output=True, text=True)
+                    self.assertEqual(bad.returncode, 2)
 
     def test_real_audio_quality_changes_each_encoder_bitrate(self):
         for target in compression.AUDIO_KBPS:

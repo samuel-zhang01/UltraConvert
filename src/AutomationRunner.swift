@@ -80,12 +80,63 @@ struct AutomationResult {
     var message: String
     var output: URL?
 }
+
+/// The engine validates the format. Track the files it actually handed over
+/// through copying, publication and any subsequent original-file action.
+private struct RuleOutput: Equatable {
+    let root: FileStamp
+    let isBundle: Bool
+    private var files: [String: FileStamp] = [:]
+
+    init(_ url: URL, expectedExtension: String? = nil, cancellation: AutomationCancellation) throws {
+        let invalid = AutomationIssue(L("The conversion engine did not produce a successful result."))
+        try cancellation.check()
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { throw invalid }
+        root = FileStamp.from(info)
+        isBundle = (info.st_mode & S_IFMT) == S_IFDIR
+        if !isBundle {
+            if (info.st_mode & S_IFMT) == S_IFLNK { throw AutomationIssue(L("Symbolic-link outputs cannot be published.")) }
+            guard (info.st_mode & S_IFMT) == S_IFREG, info.st_nlink == 1, root.size > 0,
+                  expectedExtension == nil || url.pathExtension.lowercased() == expectedExtension else { throw invalid }
+            return
+        }
+        var failed = false
+        guard let entries = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [],
+            errorHandler: { _, _ in failed = true; return false }) else { throw invalid }
+        var matched = false, count = 0
+        for case let item as URL in entries {
+            try cancellation.check()
+            count += 1
+            guard count <= 40000, lstat(item.path, &info) == 0 else { throw invalid }
+            if (info.st_mode & S_IFMT) == S_IFDIR { continue }
+            guard (info.st_mode & S_IFMT) == S_IFREG, info.st_nlink == 1 else { throw invalid }
+            let key = item.pathComponents.suffix(entries.level).joined(separator: "/")
+            guard files.updateValue(FileStamp.from(info), forKey: key) == nil else { throw invalid }
+            if item.pathExtension.lowercased() == expectedExtension {
+                guard info.st_size > 0 else { throw invalid }
+                matched = true
+            } else if expectedExtension == nil && info.st_size > 0 { matched = true }
+        }
+        guard !failed, matched else { throw invalid }
+    }
+
+    func isCopy(of source: RuleOutput) -> Bool {
+        guard isBundle == source.isBundle else { return false }
+        if !isBundle { return root.size == source.root.size }
+        return files.count == source.files.count && files.allSatisfy { source.files[$0.key]?.size == $0.value.size }
+    }
+}
+
 final class AutomationPipeline {
     let engine: any AutomationEngine
     let scratch: URL
     let trash: (URL) throws -> Void
-    init(engine: any AutomationEngine, scratch: URL, trash: @escaping (URL) throws -> Void = { url in try FileManager.default.trashItem(at: url, resultingItemURL: nil) }) {
-        self.engine = engine; self.scratch = scratch; self.trash = trash
+    private let copyArchive: (URL, URL) throws -> Void
+    init(engine: any AutomationEngine, scratch: URL,
+         copyArchive: @escaping (URL, URL) throws -> Void = FileManager.default.copyItem(at:to:),
+         trash: @escaping (URL) throws -> Void = { url in try FileManager.default.trashItem(at: url, resultingItemURL: nil) }) {
+        self.engine = engine; self.scratch = scratch; self.copyArchive = copyArchive; self.trash = trash
     }
     func preview(_ url: URL, rule: WatchRule, cancellation: AutomationCancellation) throws -> String {
         try previewPlan(url, rule: rule, cancellation: cancellation).details
@@ -150,7 +201,7 @@ final class AutomationPipeline {
         let original = try recognized?.0 ?? engine.inspect(url, cancellation: cancellation)
         guard rule.matches(original) else { return .init(message: L("No matching conditions"), output: nil) }
         try validateOriginalActions(original, rule: rule)
-        let digest = rule.originalPolicy == .keep ? nil : try RulePaths.digest(url)
+        let digest = rule.originalPolicy == .keep ? nil : try RulePaths.digest(url, checkpoint: cancellation.check)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         let stage = scratch.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -165,7 +216,9 @@ final class AutomationPipeline {
                     guard (try? FileStamp.read(payload)) != nil else { throw AutomationIssue(L("A companion-file bundle cannot feed another conversion block. Keep one conversion block for this file.")) }
                     current = try engine.inspect(payload, cancellation: cancellation)
                 }
-                payload = try engine.convert(current, to: step.value, staging: stage.appendingPathComponent("step-\(index)"), cancellation: cancellation)
+                let work = stage.appendingPathComponent("step-\(index)")
+                payload = try engine.convert(current, to: step.value, staging: work, cancellation: cancellation)
+                guard RulePaths.contains(root: work.path, path: payload.path) else { throw AutomationIssue(L("The conversion engine returned an output outside its staging folder.")) }
                 format = step.value
             }
         }
@@ -174,24 +227,45 @@ final class AutomationPipeline {
         guard try FileStamp.read(url) == originalStamp else { throw AutomationIssue(L("The original changed during conversion. No result was published; the original was kept.")) }
         let destination = try RulePaths.directory(rule.destination)
         guard !roots.contains(where: { RulePaths.contains(root: $0, path: destination.path) }) else { throw AutomationIssue(L("The output folder moved inside a watched inbox. The original was kept.")) }
-        let values = try payload.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard values.isSymbolicLink != true else { throw AutomationIssue(L("Symbolic-link outputs cannot be published.")) }
-        let result = try RulePaths.publish(payload, into: destination, name: name + (values.isDirectory == true ? "-" + format : "." + FormatCatalog.outputExtension(format)), beforeCommit: { try cancellation.check(); guard try FileStamp.read(url) == originalStamp else { throw AutomationIssue(L("The original changed during publication. It was kept.")) } })
-        do {
+        let ext = FormatCatalog.outputExtension(format)
+        let staged = try RuleOutput(payload, expectedExtension: payload == url ? nil : ext, cancellation: cancellation)
+        let changed = AutomationIssue(L("The output changed while it was being saved. Check the destination folder."))
+        var copied: RuleOutput?
+        let result = try RulePaths.publish(payload, into: destination, name: name + (staged.isBundle ? "-" + format : "." + ext)) { temporary in
             try cancellation.check()
-            if rule.originalPolicy != .keep {
-                guard try FileStamp.read(url) == originalStamp, try RulePaths.digest(url) == digest else { throw AutomationIssue(L("The original changed. The output is ready; the original was kept.")) }
-                try finishOriginal(url, stamp: originalStamp, digest: digest!, rule: rule, roots: roots, cancellation: cancellation)
+            let snapshot = try RuleOutput(temporary, cancellation: cancellation)
+            guard snapshot.isCopy(of: staged), try RuleOutput(payload, cancellation: cancellation) == staged else { throw changed }
+            if payload == url, let digest {
+                // A rename-only rule may send the only other copy to Trash.
+                guard try RulePaths.digest(temporary, checkpoint: cancellation.check) == digest else { throw changed }
+            }
+            copied = snapshot
+            guard try FileStamp.read(url) == originalStamp else { throw AutomationIssue(L("The original changed during publication. It was kept.")) }
+        }
+        var intact = true
+        func verifyPublishedOutput() throws {
+            let snapshot = try? RuleOutput(result, cancellation: cancellation)
+            try cancellation.check()
+            guard let copied, snapshot == copied else { intact = false; throw changed }
+        }
+        do {
+            try verifyPublishedOutput()
+            if let digest {
+                guard try FileStamp.read(url) == originalStamp, try RulePaths.digest(url, checkpoint: cancellation.check) == digest else { throw AutomationIssue(L("The original changed. The output is ready; the original was kept.")) }
+                try finishOriginal(url, stamp: originalStamp, digest: digest, rule: rule, roots: roots, cancellation: cancellation, verifyOutput: verifyPublishedOutput)
             }
             let message = rule.originalPolicy == .keep ? L("Finished · original kept") : rule.originalPolicy == .archive ? L("Finished · original archived") : L("Finished · original sent to Trash")
             return .init(message: message, output: result)
-        } catch { return .init(message: L("Output ready · ") + error.localizedDescription, output: result) }
+        } catch {
+            guard intact else { return .init(message: error.localizedDescription, output: nil) }
+            return .init(message: L("Output ready · ") + error.localizedDescription, output: result)
+        }
     }
     private func validateOriginalActions(_ file: RecognizedFile, rule: WatchRule) throws {
         if rule.originalPolicy != .keep && ["geo", "document"].contains(file.category) { throw AutomationIssue(L("Geospatial and document originals may have companion files. Use Keep original for this category.")) }
         if ["geo", "document"].contains(file.category) && !rule.steps.contains(where: { $0.kind == .convert }) { throw AutomationIssue(L("Add a conversion block for documents and geospatial files so companion resources are preserved.")) }
     }
-    private func finishOriginal(_ source: URL, stamp: FileStamp, digest: Data, rule: WatchRule, roots: [String], cancellation: AutomationCancellation) throws {
+    private func finishOriginal(_ source: URL, stamp: FileStamp, digest: Data, rule: WatchRule, roots: [String], cancellation: AutomationCancellation, verifyOutput: () throws -> Void) throws {
         try cancellation.check()
         let fm = FileManager.default
         // Quarantine on the same filesystem gives the final identity check an
@@ -204,17 +278,34 @@ final class AutomationPipeline {
         guard renamex_np(source.path, held.path, UInt32(RENAME_EXCL)) == 0 else { throw AutomationIssue(L("Could not move the original safely. It was kept.")) }
         do {
             try cancellation.check()
-            guard try FileStamp.read(held) == stamp, try RulePaths.digest(held) == digest else { throw AutomationIssue(L("The original changed before its final action.")) }
-            if rule.originalPolicy == .trash { try trash(held) }
+            guard try FileStamp.read(held) == stamp, try RulePaths.digest(held, checkpoint: cancellation.check) == digest else { throw AutomationIssue(L("The original changed before its final action.")) }
+            try cancellation.check()
+            if rule.originalPolicy == .trash {
+                try verifyOutput()
+                try trash(held)
+            }
             else {
                 let archive = try RulePaths.directory(rule.archiveFolder)
                 guard !roots.contains(where: { RulePaths.contains(root: $0, path: archive.path) }) else { throw AutomationIssue(L("The archive folder moved inside a watched inbox.")) }
-                _ = try RulePaths.publish(held, into: archive, name: source.lastPathComponent, beforeCommit: {
+                // Verify the destination bytes before making an archive visible.
+                // A second read of the source cannot detect a corrupt copy.
+                let verificationError = AutomationIssue(L("The archive copy could not be verified."))
+                var verified: FileStamp?
+                let archived = try RulePaths.publish(held, into: archive, name: source.lastPathComponent, copy: copyArchive) { temporary in
                     try cancellation.check()
-                    guard try FileStamp.read(held) == stamp, try RulePaths.digest(held) == digest else { throw AutomationIssue(L("The original changed during archive copying.")) }
-                })
+                    guard let copied = try? FileStamp.read(temporary), copied.size == stamp.size else { throw verificationError }
+                    let copiedDigest = try? RulePaths.digest(temporary, checkpoint: cancellation.check)
+                    try cancellation.check()
+                    guard copiedDigest == digest, (try? FileStamp.read(temporary)) == copied else { throw verificationError }
+                    guard try FileStamp.read(held) == stamp else { throw AutomationIssue(L("The original changed during archive copying.")) }
+                    try verifyOutput()
+                    verified = copied
+                }
                 try cancellation.check()
-                guard try FileStamp.read(held) == stamp, try RulePaths.digest(held) == digest else { throw AutomationIssue(L("The original changed before archive removal.")) }
+                guard try FileStamp.read(held) == stamp, try RulePaths.digest(held, checkpoint: cancellation.check) == digest else { throw AutomationIssue(L("The original changed before archive removal.")) }
+                guard let verified, (try? FileStamp.read(archived)) == verified else { throw verificationError }
+                try cancellation.check()
+                try verifyOutput()
                 try fm.removeItem(at: held)
             }
         } catch {

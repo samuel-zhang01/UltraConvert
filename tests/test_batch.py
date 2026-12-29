@@ -49,6 +49,488 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout.splitlines()[-1])
 
+    def review(self):
+        plan = self.work / "plan.json"
+        plan.write_text('{"config": "yaml", "geo": "geojson"}')
+        manifest = self.work / "review.json"
+        rows = []
+        for path in self.sources:
+            info = convert.inspect(path)
+            row = {
+                "path": str(path),
+                "fingerprint": info["fingerprint"] if not info["error"] else None,
+            }
+            if info["error"]:
+                row["error"] = info["error"]
+            elif "companions" in info:
+                row["companions"] = info["companions"]
+            rows.append(row)
+        manifest.write_text(json.dumps(rows))
+        return [
+            "--plan",
+            str(plan),
+            "--review",
+            str(manifest),
+            "--progress",
+            "--reports-dir",
+            str(self.work / "reports"),
+        ]
+
+    def reviewed_events(self, *args, code=0):
+        proc = subprocess.run(
+            [sys.executable, ROOT / "src/convert.py", *args, "--", *self.sources],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, code, proc.stderr)
+        events = [json.loads(line) for line in proc.stdout.split("\n") if line]
+        self.assertEqual((events[0]["event"], events[-1]["event"]), ("start", "complete"))
+        rows = [event for event in events if event["event"] == "file"]
+        self.assertEqual([item["completed"] for item in rows], list(range(1, len(rows) + 1)))
+        self.assertEqual(len(rows), events[0]["total"])
+        return {row["result"]["path"]: row["result"] for row in rows}, events[-1]
+
+    def test_review_rejects_replacement_while_converting_unchanged_neighbors(self):
+        review = self.review()
+        changed, ready = self.sources
+        original_size = changed.stat().st_size
+        replacement = changed.parent / "replacement.json"
+        replacement.write_text('{"label":"third"}')
+        self.assertEqual(replacement.stat().st_size, original_size)
+        replacement.replace(changed)
+        rows, result = self.reviewed_events(*review, "--here", "--compact-progress", code=1)
+        self.assertEqual((result["success"], result["failed"]), (1, 1))
+        self.assertNotIn("results", result)
+        self.assertEqual(result["result_files"], [str(ready.with_suffix(".yaml"))])
+        self.assertIn("Source changed", rows[str(changed)]["error"])
+        self.assertFalse(changed.with_suffix(".yaml").exists())
+        self.assertTrue(ready.with_suffix(".yaml").is_file())
+        self.assertEqual(len(result["reports"]), 2)
+        for path in result["reports"]:
+            saved = json.loads(Path(path).read_text())
+            self.assertEqual(len(saved["results"]), 1)
+            self.assertEqual(saved["results"][0], rows[saved["results"][0]["path"]])
+
+    def test_review_rejects_a_source_that_now_links_to_another_folder(self):
+        review = self.review()
+        changed, ready = self.sources
+        elsewhere = self.work / "elsewhere"
+        elsewhere.mkdir()
+        new_path = elsewhere / "other.json"
+        changed.rename(new_path)
+        changed.symlink_to(new_path)  # Same inode and timestamps, different resolved path.
+        rows, result = self.reviewed_events(*review, "--here", code=1)
+        self.assertEqual((result["success"], result["failed"]), (1, 1))
+        self.assertIn("Source changed", rows[str(changed)]["error"])
+        self.assertEqual(result["result_files"], [str(ready.with_suffix(".yaml"))])
+        self.assertEqual(list(elsewhere.iterdir()), [new_path])
+        self.assertNotIn(str(elsewhere), json.dumps(result))
+        for report in result["reports"]:
+            self.assertNotIn(str(elsewhere), Path(report).read_text())
+
+    def test_review_rejects_redirected_parent_and_report_folder(self):
+        review = self.review()
+        changed, ready = self.sources
+        redirected = self.work / "redirected"
+        changed.parent.rename(redirected)
+        changed.parent.symlink_to(redirected, target_is_directory=True)
+        rows, result = self.reviewed_events(
+            *review, "--here", "--reports-dir", str(changed.parent / "reports"), code=1
+        )
+        self.assertIn("Source changed", rows[str(changed)]["error"])
+        self.assertEqual(result["result_files"], [str(ready.with_suffix(".yaml"))])
+        self.assertEqual(result["reports"], [])
+        self.assertEqual(result["report_failures"], 2)
+        self.assertEqual(list(redirected.iterdir()), [redirected / changed.name])
+        refused = subprocess.run(
+            [
+                sys.executable,
+                ROOT / "src/convert.py",
+                *review,
+                "--output",
+                changed.parent,
+                "--",
+                *self.sources,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("source folder is unavailable", refused.stderr)
+        self.assertEqual(list(redirected.iterdir()), [redirected / changed.name])
+
+    def test_review_keeps_rejected_diagnostics_and_never_promotes_an_input(self):
+        rejected, ready = self.sources
+        rejected.write_text('{"pending":')
+        review = self.review()
+        old_error = convert.inspect(rejected)["error"]
+        rejected.write_text('{"ready":true}')
+        rows, result = self.reviewed_events(*review, "--here", "--no-report", code=1)
+        self.assertEqual(rows[str(rejected)]["error"], old_error)
+        self.assertFalse(rejected.with_suffix(".yaml").exists())
+        self.assertEqual(result["result_files"], [str(ready.with_suffix(".yaml"))])
+
+    def test_redirected_folder_identity_blocks_case_unicode_and_indirect_aliases(self):
+        moved = self.work / "moved"
+        source = self.work / "Café Source"
+        source.mkdir()
+        first = source / "A.json"
+        first.write_text('{"name":"Ada"}')
+        self.sources[0] = first
+        review = self.review()
+        source.rename(moved)
+        source.symlink_to(moved, target_is_directory=True)
+        alternate = self.work / "alternate"
+        alternate.symlink_to(moved, target_is_directory=True)
+        for folder in (
+            alternate,
+            moved,
+            self.work / "café source",
+            self.work / "Cafe\u0301 Source",
+        ):
+            if not folder.exists():
+                continue  # Case-sensitive and normalization-sensitive volumes.
+            with self.subTest(alias=folder):
+                self.assertTrue(folder.samefile(moved))
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        ROOT / "src/convert.py",
+                        *review,
+                        "--output",
+                        folder / "new folder",
+                        "--",
+                        *self.sources,
+                    ],
+                    text=True,
+                    capture_output=True,
+                )
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertIn("source folder is unavailable", proc.stderr)
+                self.assertEqual(list(moved.iterdir()), [moved / first.name])
+        _, report = self.reviewed_events(
+            *review, "--here", "--reports-dir", alternate / "reports", code=1
+        )
+        self.assertEqual((report["success"], report["failed"]), (1, 1))
+        self.assertEqual(report["report_failures"], 2)
+        self.assertEqual(list(moved.iterdir()), [moved / first.name])
+
+    def test_reviewed_wkt_tracks_companion_creation_replacement_and_removal(self):
+        source = self.work / "Place.wkt"
+        source.write_text("SRID=4326;POINT(0 0)\n")
+        self.sources[0] = source
+        attributes = source.with_suffix(".attributes.json")
+        for action in ("add", "replace", "delete", "prj"):
+            with self.subTest(action=action):
+                review = self.review()
+                if action == "add":
+                    attributes.write_text('[{"label":"Paris"}]')
+                elif action == "replace":
+                    replacement = self.work / "new.json"
+                    replacement.write_text('[{"label":"Milan"}]')
+                    replacement.replace(attributes)
+                elif action == "delete":
+                    attributes.unlink()
+                else:
+                    source.with_suffix(".prj").write_text("EPSG:4326")
+                rows, report = self.reviewed_events(*review, "--here", "--no-report", code=1)
+                self.assertIn("companion file changed", rows[str(source)]["error"])
+                self.assertTrue(rows[str(self.sources[1])]["success"])
+                self.assertEqual((report["success"], report["failed"]), (1, 1))
+                self.assertFalse(source.with_suffix(".geojson").exists())
+        # Fresh recognition can approve the new state.
+        self.sources = [source]
+        attributes.write_text('[{"label":"Oslo"}]')
+        _, report = self.reviewed_events(*self.review(), "--here", "--no-report")
+        feature = json.loads(Path(report["result_files"][0]).read_text())["features"][0]
+        self.assertEqual(feature["properties"]["label"], "Oslo")
+
+    def test_reviewed_sidecars_must_be_regular_and_match_at_publication(self):
+        import geospatial
+
+        source = self.work / "Names.wkt"
+        source.write_text("SRID=4326;POINT(1 2)\n")
+        attributes = source.with_suffix(".attributes.json")
+        linked = self.work / "other.json"
+        linked.write_text('[{"label":"Paris"}]')
+        attributes.symlink_to(linked)
+        self.sources = [source]
+        rows, _ = self.reviewed_events(*self.review(), "--here", "--no-report", code=1)
+        self.assertIn("regular file", rows[str(source)]["error"])
+        attributes.unlink()
+        attributes.write_text(linked.read_text())
+        original = geospatial.convert
+
+        def edit_during_export(*args, **kwargs):
+            result = original(*args, **kwargs)
+            attributes.write_text('[{"label":"New York"}]')
+            return result
+
+        with patch.object(geospatial, "convert", side_effect=edit_during_export):
+            result = convert.convert_one(
+                convert.inspect(source), "geojson", self.work, 0, here=True, reviewed=True
+            )
+        self.assertFalse(result["success"])
+        self.assertIn("companion file changed", result["error"])
+        self.assertFalse(source.with_suffix(".geojson").exists())
+        self.assertFalse(list(self.work.glob(".working-*")))
+
+    def test_reviewed_gis_sidecars_cover_shapefile_gml_and_geopackage(self):
+        origin = self.work / "Places.geojson"
+        shutil.copy2(ROOT / "examples/Places.geojson", origin)
+        info = convert.inspect(origin)
+        for target, suffix in (("shp", ".dbf"), ("gml", ".xsd"), ("gpkg", "-wal")):
+            with self.subTest(target=target):
+                result = convert.convert_one(info, target, self.work, 0)
+                self.assertTrue(result["success"], result["error"])
+                source = next(Path(result["output"]).glob("*." + target))
+                self.sources = [source]
+                review = self.review()
+                versions = convert.inspect(source)["companions"]
+                self.assertIn(suffix, versions)
+                if target == "shp":
+                    self.assertIsNotNone(versions[".shx"])
+                    self.assertIsNotNone(versions[".prj"])
+                rows, _ = self.reviewed_events(*review, "--here", "--no-report")
+                self.assertTrue(rows[str(source)]["success"])
+                source.with_suffix(".geojson").unlink()
+                if target == "gpkg":
+                    source.with_name(source.name + suffix).write_bytes(b"pending changes")
+                else:
+                    source.with_suffix(suffix).unlink()
+                rows, _ = self.reviewed_events(*review, "--here", "--no-report", code=1)
+                self.assertIn("companion file changed", rows[str(source)]["error"])
+                self.assertFalse(source.with_suffix(".geojson").exists())
+
+    def test_reviewed_gis_cannot_omit_the_companion_snapshot(self):
+        source = self.work / "Main.wkt"
+        source.write_text("SRID=4326;POINT(1 2)\n")
+        self.sources = [source]
+        review = self.review()
+        manifest = self.work / "review.json"
+        rows = json.loads(manifest.read_bytes())
+        self.assertEqual(rows[0].pop("companions"), {".attributes.json": None, ".prj": None})
+        manifest.write_text(json.dumps(rows))
+        events, _ = self.reviewed_events(*review, "--here", "--no-report", code=1)
+        self.assertIn("companion file changed", events[str(source)]["error"])
+        self.assertFalse(source.with_suffix(".geojson").exists())
+
+    def test_review_missing_sources_leave_no_destination(self):
+        review = self.review()
+        for source in self.sources:
+            source.unlink()
+            source.parent.rmdir()
+        destination = self.work / "destination"
+        rows, report = self.reviewed_events(
+            *review, "--output", str(destination), "--compact-progress", code=1
+        )
+        self.assertEqual(report["failed"], 2)
+        self.assertEqual(report["outputs"], [])
+        self.assertFalse(destination.exists())
+        self.assertTrue(all("Source changed" in row["error"] for row in rows.values()))
+        self.assertFalse((self.work / "reports").exists())
+
+    def test_review_detects_changes_during_reinspection(self):
+        original = self.sources[0]
+        info = convert.inspect(original)
+        row = {"path": str(original), "fingerprint": info["fingerprint"]}
+
+        def change(*args, **kwargs):
+            original.write_text('{"newContent":true}')
+            return info
+
+        with patch.object(convert, "inspect", side_effect=change):
+            result = convert._inspect_reviewed(row)
+        self.assertIn("Source changed", result["error"])
+        with patch.object(convert, "inspect") as probe:
+            convert._inspect_reviewed(row)
+            convert._inspect_reviewed({"path": row["path"], "fingerprint": None})
+            probe.assert_not_called()
+
+    def test_duplicate_reviewed_paths_collapse_once_and_conflicts_fail_closed(self):
+        self.sources.append(self.sources[0])
+        review = self.review()
+        rows, report = self.reviewed_events(*review, "--here", "--compact-progress")
+        self.assertEqual((len(rows), report["success"]), (2, 2))
+        self.assertNotIn("results", report)
+        self.assertEqual(len(report["result_files"]), 2)
+        manifest = self.work / "review.json"
+        records = json.loads(manifest.read_bytes())
+        files = list(dict.fromkeys(map(str, self.sources)))
+        for invalid in (
+            [],
+            records[:1],
+            list(reversed(records[:2])),
+            [*records[:2], {**records[2], "fingerprint": None}],
+            [{**records[0], "fingerprint": [1, 2, 3, True]}, records[1]],
+            [{**records[0], "fingerprint": [1, 2, 3]}, records[1]],
+            [{**records[0], "error": "unavailable"}, records[1]],
+            [{"path": files[0]}, records[1]],
+        ):
+            with (
+                self.subTest(invalid=invalid),
+                self.assertRaisesRegex(ValueError, "reviewed file list"),
+            ):
+                manifest.write_text(json.dumps(invalid))
+                convert._read_review(manifest, files)
+
+    def test_inspected_aliases_do_not_duplicate_the_reviewed_file_or_export(self):
+        first = self.sources[0]
+        alias = self.work / "alias.json"
+        alias.symlink_to(first)
+        inspected = json.loads(
+            subprocess.check_output(
+                [sys.executable, ROOT / "src/convert.py", "--inspect", "--", alias, first]
+            )
+        )
+        self.assertEqual([info["path"] for info in inspected["files"]], [str(first)])
+        self.sources = [first]
+        _, report = self.reviewed_events(*self.review(), "--here", "--compact-progress")
+        self.assertEqual(report["result_files"], [str(first.with_suffix(".yaml"))])
+        self.assertFalse(alias.with_suffix(".yaml").exists())
+
+    def test_compact_mode_requires_review_and_does_not_change_ordinary_plan_results(self):
+        args = self.review()
+        plan = args[:2]
+        rejected = subprocess.run(
+            [
+                sys.executable,
+                ROOT / "src/convert.py",
+                *plan,
+                "--compact-progress",
+                "--here",
+                "--",
+                *self.sources,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(rejected.returncode, 2)
+        self.assertIn("--compact-progress requires --review", rejected.stderr)
+        self.assertFalse(list(self.work.rglob("*.yaml")))
+        summary = self.run_batch(*plan, "--here", "--no-report")
+        self.assertEqual(summary["success"], 2)
+        self.assertEqual(len(summary["results"]), 2)
+        self.assertTrue(
+            all("commands" not in row and "targets" not in row for row in summary["results"])
+        )
+
+    def test_compact_progress_bounds_diagnostics_without_truncating_saved_reports(self):
+        message = "Bad row 🔍" * 2000
+        events = []
+        argv = [
+            "convert.py",
+            *self.review(),
+            "--compact-progress",
+            "--here",
+            "--",
+            *map(str, self.sources),
+        ]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(convert.signal, "signal"),
+            patch.object(convert.structured, "convert", side_effect=ValueError(message)),
+            patch.object(convert, "emit", events.append),
+        ):
+            self.assertEqual(convert.main(), 1)
+        self.assertEqual(events[-1]["failed"], 2)
+        for event in events[1:-1]:
+            detail = event["result"]["error"]
+            self.assertLessEqual(len(detail.encode("utf-8")), 4096)
+            self.assertTrue(detail.endswith("…"))
+        for url in events[-1]["reports"]:
+            report = json.loads(Path(url).read_text())
+            self.assertEqual(report["results"][0]["error"], message)
+
+    def test_large_unicode_errors_fit_the_communication_budget(self):
+        key = "🔎" * 5000
+        invalid = self.sources[0]
+        invalid.write_text('{"' + key + '":1,"' + key + '":2}')
+        review = self.review()
+        inspection = convert.inspect(invalid)
+        self.assertLessEqual(len(inspection["error"].encode("utf-8")), 4096)
+        self.assertTrue(inspection["error"].endswith("…"))
+        self.assertNotIn("�", inspection["error"])
+        rows, summary = self.reviewed_events(*review, "--here", "--compact-progress", code=1)
+        self.assertEqual(inspection["error"], rows[str(invalid)]["error"])
+        self.assertNotIn("results", summary)
+
+    def test_compact_cancellation_emits_every_file_and_keeps_full_reports(self):
+        argv = [
+            "convert.py",
+            *self.review(),
+            "--compact-progress",
+            "--here",
+            "--jobs",
+            "1",
+            "--",
+            *map(str, self.sources),
+        ]
+        events = []
+
+        def stop_at_start(event):
+            events.append(event)
+            if event["event"] == "start":
+                convert.cancel()
+
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(convert.signal, "signal"),
+            patch.object(convert, "emit", stop_at_start),
+        ):
+            self.assertEqual(convert.main(), 130)
+        self.assertEqual([e["event"] for e in events], ["start", "file", "file", "complete"])
+        self.assertEqual({e["result"]["path"] for e in events[1:-1]}, set(map(str, self.sources)))
+        final = events[-1]
+        self.assertTrue(final["cancelled"])
+        self.assertEqual((final["success"], final["failed"], final["result_files"]), (0, 2, []))
+        self.assertNotIn("results", final)
+        self.assertEqual(len(final["reports"]), 2)
+        for path in final["reports"]:
+            report = json.loads(Path(path).read_text())
+            self.assertTrue(report["cancelled"])
+            self.assertEqual(report["results"][0]["error"], "Conversion cancelled")
+
+    def test_queued_inspection_and_review_stop_without_reading_after_cancellation(self):
+        args = self.review()
+        argv = [
+            "convert.py",
+            *args,
+            "--compact-progress",
+            "--here",
+            "--jobs",
+            "1",
+            "--",
+            *map(str, self.sources),
+        ]
+        events = []
+        inspect = convert.inspect
+        calls = []
+
+        def cancel_first(path, **kwargs):
+            calls.append(path)
+            convert.cancel()
+            return inspect(path, **kwargs)
+
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(convert.signal, "signal"),
+            patch.object(convert, "inspect", side_effect=cancel_first),
+            patch.object(convert.structured, "load") as load,
+            patch.object(convert, "emit", events.append),
+        ):
+            self.assertEqual(convert.main(), 130)
+            load.assert_not_called()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([e["event"] for e in events], ["start", "file", "file", "complete"])
+        self.assertEqual(events[-1]["failed"], 2)
+        self.assertTrue(events[-1]["cancelled"])
+        self.assertFalse(list(self.work.rglob("*.yaml")))
+        with patch.object(Path, "open") as read, patch.object(Path, "stat") as metadata:
+            self.assertEqual(inspect(self.sources[0])["error"], "Conversion cancelled")
+            read.assert_not_called()
+            metadata.assert_not_called()
+
     def test_here_places_each_result_beside_its_source(self):
         report = self.run_batch("--here", "--to", "yaml")
         self.assertEqual(report["success"], 2)
