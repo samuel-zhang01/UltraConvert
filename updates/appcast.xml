@@ -4,18 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>UltraConvert</title>
         <item>
-            <title>2.1.0</title>
-            <pubDate>Tue, 29 Dec 2026 16:10:13 +0000</pubDate>
-            <link>https://github.com/samuel-zhang01/UltraConvert/releases/tag/v2.1.0</link>
-            <sparkle:version>2.1.0</sparkle:version>
-            <sparkle:shortVersionString>2.1.0</sparkle:shortVersionString>
+            <title>2.2.0</title>
+            <pubDate>Tue, 29 Dec 2026 17:10:03 +0000</pubDate>
+            <link>https://github.com/samuel-zhang01/UltraConvert/releases/tag/v2.2.0</link>
+            <sparkle:version>2.2.0</sparkle:version>
+            <sparkle:shortVersionString>2.2.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h2>UltraConvert 2.1.0</h2><p>Signed app update. Your preferences, saved folder rules and separately installed conversion engines are preserved.</p>
+            <description><![CDATA[<h2>UltraConvert 2.2.0</h2><p>Signed app update. Your preferences, saved folder rules and separately installed conversion engines are preserved.</p>
 ]]></description>
-            <enclosure url="https://github.com/samuel-zhang01/UltraConvert/releases/download/v2.1.0/UltraConvert-2.1.0-update-macos-universal.zip" length="3002079" type="application/octet-stream" sparkle:edSignature="G5g3sUd69Af++MhXzoKgfjxhQwjFU2R/d4YIS9rwWnIoGfVDObZXpyGJKQSUFy5QSQ/Lv0rQGMlC0pmwC4lgAw=="></enclosure>
+            <enclosure url="https://github.com/samuel-zhang01/UltraConvert/releases/download/v2.2.0/UltraConvert-2.2.0-update-macos-universal.zip" length="3051709" type="application/octet-stream" sparkle:edSignature="ztGW0bQeb+s2sR8oz59yGORYUUaegGrohM1p3bVhlRwhfUBMQn1/qM+Ix3xWkxgjO/CgHfRglFDTmEopfq9bDQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: zZxI48SUTI2Spwc480FtM+nRnVH55PmVTFMFajoRrx+9VLMJUp8gFP0QUUBOEfcfVRFj/cnSAJib6ohGPH1KAg==
+edSignature: 28nh1THSnGhCDe2XlPi2I9KVz/PSrUpRYz0iHSz3+RFHot2Pk+GS/iG4wTYt/oarXLxRbFijRs6ZzRJ2u91+DA==
 length: 1379
 -->
