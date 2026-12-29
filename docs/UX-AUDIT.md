@@ -1,3 +1,15 @@
+# 2.0.0 interface and localization review — 2026-12-29
+
+Reviewers compared the [English](images/converter.png) and [French](images/converter-fr.png) converter windows and checked how a new user chooses a format, reads an estimate and finds the output. The [French guide](FR.md) explains two short labels that can be ambiguous. **Effacer** clears the queue and **Par défaut** saves the destination. Neither action deletes files.
+
+The [native localization test](../tests/test_localization.swift) runs with English, French, Canadian French and an unsupported language that falls back to English. It checks five controls at 760 × 570 and 880 × 750 points, a localized Finder command, a saved rule and progress messages with Unicode and percent signs. The signed app contains 725 strings and seven Finder commands per language. Conversion-engine messages, earlier activity entries and the two Automator workflow names can still appear in English.
+
+During the [Homebrew upgrade check](../evidence/releases/2.0.0.json), a developer’s old updater test app also advertised Finder commands. After unregistering the test copies, macOS listed one set of seven Services and two Quick Actions. The updater test builder now omits both Services and document types. The installed release retained its normal registrations.
+
+This review covered representative AppKit layouts and automated checks. A full VoiceOver walkthrough, new-user study and frame-time profiling remain open. Earlier numeric ratings below apply only to the versions named in their headings.
+
+---
+
 # 1.9.0 interface and motion audit — 2026-10-15
 
 The final reviewed interface passes the frozen **overall ≥9.5** gate at **9.53575/10**, rounded **9.54**. Every surface is ≥9.0 and no confirmed blocking overlap, clipping, hidden essential feedback or destructive ambiguity remains in the checked flows. This is an independent developer heuristic assessment, not a novice-user study or a claim of functional perfection. **Release publication and the actual installed Homebrew upgrade passed separate checks**, recorded in the [release evidence](../evidence/releases/1.9.0.json) and [upgrade evidence](../evidence/homebrew-upgrade-1.9.0.json). The UI score does not establish either result.

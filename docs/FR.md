@@ -23,14 +23,18 @@ L’app suit les préférences de macOS. Pour utiliser le français uniquement d
 
 1. Cliquez sur **Ajouter…** ou déposez des fichiers dans la fenêtre.
 2. Choisissez un format pour chaque catégorie. Pour un fichier WAV, sélectionnez par exemple MP3. L’option **Qualité personnalisée** permet d’ajuster la taille et la qualité. La taille affichée est une estimation.
-3. Choisissez **À côté des originaux** pour conserver chaque résultat près du fichier source. Utilisez **Choisir…** pour enregistrer le lot dans un autre dossier.
-4. Vérifiez la destination et cliquez sur **Convertir**. Cliquez ensuite sur **Résultats** pour retrouver les fichiers. Le rapport explique les éventuels échecs.
+3. Choisissez **À côté des originaux** pour enregistrer chaque résultat près du fichier source. Pour enregistrer le lot dans un autre dossier, cliquez sur **Choisir…**. Le bouton **Par défaut** mémorise ce dossier pour les prochains lots. Vous le retrouverez sous **Dossier enregistré**.
+4. Vérifiez la destination et cliquez sur **Convertir**. Cliquez ensuite sur **Résultats** pour retrouver les fichiers. En cas d’échec, cliquez sur **Rapport** pour en connaître la raison.
 
-Une conversion manuelle conserve les originaux. Les règles de dossier peuvent déplacer les originaux si vous activez cette option. Testez d’abord une règle sur une copie.
+**Effacer** vide la liste sans supprimer les fichiers du Mac. **Retirer la sélection** enlève seulement les éléments sélectionnés. Une conversion manuelle conserve les originaux. Les règles de dossier peuvent déplacer les originaux si vous activez cette option. Testez d’abord une règle sur une copie.
+
+## Ajuster la qualité et la taille
+
+Pour un MP3, activez **Qualité personnalisée** et déplacez le curseur. L’estimation dépend de la durée et du débit audio. Pour une seule vidéo, cliquez sur **Estimer la taille…**. Après avoir déplacé le curseur, cliquez sur **Réestimer…**. Le résultat réel dépend des scènes de la vidéo. Pour les images, aucune taille estimée ne s’affiche.
 
 ## Depuis le Finder
 
-Faites un clic secondaire sur un ou plusieurs fichiers et choisissez **Services → Convertir ici avec UltraConvert — Choisir le format…**. Vérifiez le format dans l’app avant de lancer la conversion.
+Faites un clic secondaire sur un ou plusieurs fichiers et choisissez **Services → Convertir ici avec UltraConvert — Choisir le format…**. Choisissez la catégorie et le format, puis cliquez sur **Vérifier la conversion**. Vérifiez la destination dans l’app avant de cliquer sur **Convertir**.
 
 Les deux actions rapides d’Automator conservent leurs noms anglais. Certains messages des outils de conversion et les anciennes entrées de l’historique peuvent également apparaître en anglais.
 

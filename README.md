@@ -75,10 +75,10 @@ The installer accepts macOS’s Python 3.9 bootstrap and provisions Homebrew Pyt
 
 ## Convert your first file
 
-1. **Add files:** click **Add Files…** (⌘O), or drop files into the window. Recognition uses file contents where possible.
-2. **Choose formats:** pick an output for each detected category, such as audio → MP3 and photos → WebP. Advice below each choice explains the format.
-3. **Save to:** leave **Beside source files** selected for results directly beside the originals. For another folder, select a destination and click **Choose…**.
-4. Click **Convert**. **Show Results** reveals the outputs; **Report** opens readable results, full errors and preservation notes; **Reveal Report…** locates the original JSON.
+1. Click **Add Files…** (⌘O) or drag files into the window. UltraConvert checks file contents where possible.
+2. Pick an output for each category. For example, choose **MP3** for a WAV recording. Leave **Custom quality** off for the standard settings.
+3. Select **Beside source files** to save next to each original. To put the batch in a separate folder, click **Choose…**. **Set as Default** saves that choice for future use under **Saved destination**.
+4. Click **Convert**, then **Show Results** to see your files. If a file fails, click **Report** for details. **Reveal Report…** locates the saved JSON file when reporting is on.
 
 Manual conversion keeps originals and existing outputs. Name collisions get numbered suffixes, such as `Recording (2).mp3`. Formats with companion files use one folder to keep their resources together. With **Beside source files**, different source folders retain their respective results.
 
@@ -92,7 +92,7 @@ Manual conversion keeps originals and existing outputs. Name collisions get numb
 
 **Save-location reminder:** the bottom bar always shows where the next batch will save. Click **Save location…** to jump to its controls, including in a compact window.
 
-**Saved destination:** choose a folder, then click **Set as Default**. Each destination batch gets a fresh folder there. The initial default is `~/Downloads/UltraConvert`.
+**Saved destination** starts at `~/Downloads/UltraConvert`. Each batch saved there gets a fresh folder.
 
 ## Convert from Finder
 
@@ -236,7 +236,9 @@ On an Apple Silicon Mac running macOS 27, real production GitHub updates **1.8.0
 
 The real **Homebrew 1.8.3 → 1.9.0 upgrade** also passed on this Mac: runtime-first upgrade, a real JSON-to-YAML conversion, app upgrade, notarization/signature/setup checks, then native app launch. All 11 persistent preferences, one saved rule and both Finder actions were retained before reopening; preferences and rule data were checked again afterward. The minimized-login option is available in Settings → General. See the [upgrade evidence](evidence/homebrew-upgrade-1.9.0.json).
 
-**Current release process:** tests and signing run directly on the maintainer’s Mac. Project GitHub Actions workflows are disabled; GitHub hosts the code and release downloads. The retained workflows below are optional. [1.9.2 verification](evidence/releases/1.9.2.json) records the direct tests, signed downloads, actual Homebrew upgrade and native UI checks.
+The [2.0.0 verification record](evidence/releases/2.0.0.json) covers English and French, 62 formats, two runs of 942 conversion routes, all seven release downloads and a Homebrew upgrade from 1.9.3. The app reopened with its preferences and folder rule intact.
+
+Testing and signing run directly on the maintainer’s Mac. Project GitHub Actions workflows are disabled. GitHub hosts the code and release downloads.
 
 The [local checks](docs/local-ci.md) cover native compilation, format conversion, unsafe inputs and installer recovery. The [optional format tests](docs/audits/2026-12-22-formats.md#reproduce-locally) exercise 942 conversion routes and verify public sample files against recorded checksums. Project workflows have no GitHub-hosted fallback. GitHub’s managed dependency checks are separate.
 

@@ -1,0 +1,110 @@
+{
+  "version": "2.0.0",
+  "source_commit": "76bebbfbd65e2ee0fbb295265dc63c7ddb7bca99",
+  "native_source_fingerprint": "b3a0fbcec64eef55fa6204dd3262d0814b2eed7f71b4f5b0ae4d3a12f24dcb3b",
+  "test_execution": "Directly on the maintainer Mac",
+  "github_hosted_runner_used": false,
+  "test_platform": "macOS 27.3.1 arm64",
+  "native_suites": 11,
+  "native_pipeline_python_tests": 139,
+  "additional_homebrew_source_collection_update_and_workflow_tests": 49,
+  "generated_routes_passed": 942,
+  "public_seed_routes_passed": 942,
+  "public_seed_files": 6,
+  "format_count": 62,
+  "edge_cases_passed": 17,
+  "localization": {
+    "strings_per_language": 725,
+    "services_per_language": 7,
+    "bundle_selection": {
+      "en": "en",
+      "fr": "fr",
+      "fr_CA": "fr",
+      "de": "en"
+    },
+    "converter_sizes_in_points": [
+      [
+        760,
+        570
+      ],
+      [
+        880,
+        750
+      ]
+    ],
+    "saved_rule_identifiers_preserved": true
+  },
+  "signed_payload_mixed_conversions": 12,
+  "reports_on_and_off": true,
+  "originals_and_previous_results_unchanged": true,
+  "homebrew_tap_commit": "2fd3561ffd0f01b73bcabb15cbd83700aedd4a37",
+  "homebrew_upgrade": {
+    "from": "1.9.3",
+    "to": "2.0.0",
+    "runtime_test_passed": true,
+    "app_relaunched": true,
+    "preferences_preserved": true,
+    "saved_rule_data_unchanged": true,
+    "setup_checks_passed": 10,
+    "installed_services_after_test_copy_cleanup": 7,
+    "automator_actions": 2
+  },
+  "post_release_developer_tools": {
+    "update_fixture_isolation_commit": "59d9759af250e90d6786583c1be842077d72e59d",
+    "update_packaging_tests_passed": 5,
+    "test_app_advertises_finder_services": false,
+    "test_app_advertises_document_types": false
+  },
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "intel_hardware_tested": false,
+  "app_notarized": true,
+  "dmg_notarized": false,
+  "gatekeeper_accepted_installed_app": true,
+  "limits": [
+    "Representative conversion samples cannot cover every codec or document.",
+    "The Homebrew test used an existing installation on Apple Silicon.",
+    "No full VoiceOver walkthrough, novice study or Intel hardware run.",
+    "The service checks inspected bundle resources and the macOS registry. Individual Finder visibility depends on user settings."
+  ],
+  "release_url": "https://github.com/samuel-zhang01/UltraConvert/releases/tag/v2.0.0",
+  "assets": [
+    {
+      "name": "RELEASE-METADATA.json",
+      "bytes": 1023,
+      "sha256": "d57f3cb91bb36b37abd87600a95f51e3a97b3eb0affc107c9288db57d2e10778"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "bytes": 587,
+      "sha256": "3cc328a14ea189118eba60e517a35725ff115c01c01646f7c01ed35ca8023009"
+    },
+    {
+      "name": "UltraConvert-2.0.0-macos-universal.dmg",
+      "bytes": 8809189,
+      "sha256": "87163aab8ef55c7a745605d365f0ee0f9b2d4f6da2be58ac8319afbda862fc78"
+    },
+    {
+      "name": "UltraConvert-2.0.0-macos-universal.zip",
+      "bytes": 8266431,
+      "sha256": "b617815b428253ca9fa5f1db828a29ebf91b78778c378bb685d7acc2e898813f"
+    },
+    {
+      "name": "UltraConvert-2.0.0-source.tar.gz",
+      "bytes": 5164914,
+      "sha256": "7d07b6cb6831cccf3b4536cc61ebb2969836552891b3ee3f3af570c9222e8ec1"
+    },
+    {
+      "name": "UltraConvert-2.0.0-update-macos-universal.zip",
+      "bytes": 2901611,
+      "sha256": "e54d5d346e8bcdb1269362800201510f0da3684f2489623b408a340dfa8c8992"
+    },
+    {
+      "name": "appcast.xml",
+      "bytes": 1523,
+      "sha256": "b661d567debe770e0b77f1e7c2aa47dcd1360ba592b609afb9458b4d4e242556"
+    }
+  ]
+}

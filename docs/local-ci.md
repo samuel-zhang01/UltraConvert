@@ -10,13 +10,17 @@ Homebrew GDAL bindings available. Run its Python with `scripts/ci_macos.py`
 from a clean checkout. The same suite runs the native, conversion, and
 recovery checks.
 
-All project-defined checks and releases run on Samuel’s registered Mac runner
+The native localization test loads packaged English and French resources,
+checks Canadian French and English fallback, and exercises the converter at
+two window sizes. It uses a separate test app and disposable preferences.
+
+If re-enabled, the workflows target the registered Mac runner
 `samuel-mac-ultraconvert`, selected by `[ultraconvert, local-macos]`.
 There are no GitHub-hosted runner fallbacks. Jobs queue while this Mac is
 asleep or offline; GitHub does not substitute a hosted machine.
 
 Only owner-triggered main pushes, main dispatches and version-tag validation
-run on this Mac. Public pull requests do not start CI: review external changes
+are eligible. Public pull requests do not start CI. Review external changes
 and run them in a disposable environment before merging. Runner labels select
 jobs; they do not isolate repositories sharing the same user or host.
 
